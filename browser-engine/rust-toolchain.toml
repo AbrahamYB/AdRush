@@ -1,0 +1,4 @@
+# Tauri's CEF alpha needs a newer Rust than the PC's default; this applies to this folder only.
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"

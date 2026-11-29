@@ -1,0 +1,31 @@
+# Only the files named here are ever committed. Pictures, chats, backups, downloaded programs and build output
+# stay out, and so does anything new until it is added to this list.
+*
+!*/
+
+!/.gitignore
+!/README.md
+!/server.mjs
+!/chatgpt.mjs
+!/test.mjs
+!/ui/index.html
+!/ui/settings.js
+!/ui/tools.js
+
+!/src-tauri/Cargo.toml
+!/src-tauri/Cargo.lock
+!/src-tauri/build.rs
+!/src-tauri/tauri.conf.json
+!/src-tauri/capabilities/default.json
+!/src-tauri/icons/icon.ico
+!/src-tauri/icons/icon.svg
+!/src-tauri/src/*.rs
+
+!/browser-engine/Cargo.toml
+!/browser-engine/Cargo.lock
+!/browser-engine/build.rs
+!/browser-engine/rust-toolchain.toml
+!/browser-engine/tauri.conf.json
+!/browser-engine/icons/icon.ico
+!/browser-engine/ui/index.html
+!/browser-engine/src/main.rs

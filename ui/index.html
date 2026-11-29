@@ -1,0 +1,1212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AdRush</title>
+<style>
+  /* THEME COLOR: change --accent to recolor the prompt bar outline, main buttons, focus rings and spinner.
+     --on-accent is the text on top of it (use a dark one if the accent is light).
+     A settings screen only needs: document.documentElement.style.setProperty('--accent', color) */
+  :root { --accent:#7849d1; --on-accent:#fff; }
+  :root { --bg:#fff; --fg:#161616; --mute:#6b6b6b; --line:#e2e2e2; --card:#f6f6f6; --err:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121212; --fg:#eee; --mute:#9a9a9a; --line:#2c2c2c; --card:#1b1b1b; --err:#ff8a80; } }
+  :root { color-scheme:light dark; } /* dark scrollbars on the dark theme */
+  * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
+  html { scrollbar-gutter:stable; } /* or everything shifts sideways when the scrollbar comes and goes */
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.4 system-ui, sans-serif; }
+  /* one control height everywhere */
+  textarea, input, button { font:inherit; line-height:22px; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+  input, button { height:40px; }
+  button { cursor:pointer; background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  button.ghost { background:var(--card); color:var(--fg); border-color:var(--line); }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+
+  /* prompt bar: floating liquid glass. The #lens filter bends the cards behind its rim. */
+  :root { --glass:rgba(255,255,255,.55); }
+  @media (prefers-color-scheme: dark) { :root { --glass:rgba(20,20,24,.6); } #composer { text-shadow:0 1px 3px rgba(0,0,0,.7); } }
+  #composer { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:2; width:min(820px, calc(100% - 32px)); display:flex; flex-direction:column; gap:8px; padding:12px;
+    border-radius:28px; border:1px solid var(--accent); background:var(--glass); backdrop-filter:url(#lens) blur(4.5px) saturate(1.72) brightness(.8);
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.36), inset 0 -1px 1px rgba(255,255,255,.18), inset 0 0 24px rgba(255,255,255,.063), 0 16px 48px rgba(0,0,0,.4); }
+  /* light catching two corners of the rim */
+  #composer::before { content:''; position:absolute; inset:-1px; border-radius:inherit; padding:1px; pointer-events:none;
+    background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 45%, white), transparent 25%, transparent 75%, color-mix(in srgb, var(--accent) 60%, white));
+    mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite:exclude; }
+  #composer:focus-within { border-color:color-mix(in srgb, var(--accent) 70%, white); }
+  /* no reduced-transparency fallback: the glass was asked for, even with Windows transparency effects off */
+  .defs { position:absolute; width:0; height:0; }
+  #prompt { flex:1 1 220px; min-width:0; min-height:40px; max-height:160px; resize:none; field-sizing:content; overflow-x:hidden; background:transparent; border:0; outline:0; padding:8px; font-size:16px; }
+  #prompt::placeholder { color:var(--fg); opacity:.75; } /* stays readable over bright pictures */
+  .bar { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:flex-end; gap:8px; } /* buttons stay at the bottom as the text grows */
+  button.round { display:grid; place-items:center; flex:none; width:40px; padding:0; border-radius:50%; transition:transform .15s; }
+  button.round:active { transform:scale(.9); }
+  button svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+  /* the arrow turns into a square while a reply is being written */
+  #go svg * { transform-box:fill-box; transform-origin:center; transition:opacity .2s, scale .2s; }
+  #go rect { fill:currentColor; opacity:0; scale:.4; }
+  #go.writing path { opacity:0; scale:.4; }
+  #go.writing rect { opacity:1; scale:1; }
+  #attach, #gear { background:rgba(127,127,127,.18); color:var(--fg); border-color:rgba(127,127,127,.35); }
+  #refs { display:flex; flex-wrap:wrap; gap:12px; padding-top:4px; font-size:13px; }
+  /* attached pictures fill their square; click one to see all of it */
+  .ref { position:relative; width:112px; height:112px; border:1px solid rgba(127,127,127,.35); border-radius:16px; background:rgba(127,127,127,.14); }
+  .ref button.open { width:100%; height:100%; }
+  .ref button.open img { width:100%; height:100%; object-fit:cover; border-radius:15px; }
+  /* close buttons draw their cross, because a text "×" never sits in the middle */
+  button.x { display:grid; place-items:center; width:28px; height:28px; padding:0; border-radius:50%; }
+  button.x svg { width:14px; height:14px; stroke-width:3; }
+  .ref .x { position:absolute; top:-8px; right:-8px; background:#111; color:#fff; border-color:rgba(255,255,255,.35); }
+  .note { flex-basis:100%; padding:0 8px; }
+  .note:empty { display:none; }
+  #pause, #signin { display:flex; gap:8px; align-items:center; padding:0 8px; color:var(--err); font-size:13px; }
+  #pause[hidden], #signin[hidden], #flush[hidden] { display:none; }
+  #flush { background:rgba(127,127,127,.18); color:var(--fg); border-color:rgba(127,127,127,.35); }
+  #flush.working svg { animation:s 0.9s linear infinite; }
+  /* it rolls out from behind the switch for Browser and back for Codex, staying round; the prompt box takes up the room */
+  #flush { transition:margin .35s ease, opacity .25s, transform .35s cubic-bezier(.3,1.3,.5,1), visibility 0s; }
+  #flush.away { margin-right:-48px; opacity:0; transform:scale(.4) rotate(-180deg); visibility:hidden; pointer-events:none;
+    transition:margin .35s ease, opacity .25s, transform .35s ease, visibility 0s .35s; }
+  @media (prefers-reduced-motion: reduce) { #flush, #flush.away { transition:none; } }
+  /* which engine makes the images */
+  .switch { position:relative; display:grid; grid-auto-flow:column; grid-auto-columns:1fr; flex:none; height:40px; padding:3px; border-radius:20px; background:rgba(127,127,127,.18); border:1px solid rgba(127,127,127,.35); }
+  /* the filled pill slides under the chosen name */
+  .switch::before { content:''; position:absolute; inset:3px auto 3px 3px; width:calc((100% - 6px) / 2); border-radius:16px; background:var(--accent); transition:transform .35s cubic-bezier(.3,1.3,.5,1); }
+  .switch:has(button:nth-child(3):not([hidden]))::before { width:calc((100% - 6px) / 3); }
+  .switch:has(button:nth-child(2)[aria-pressed=true])::before { transform:translateX(100%); }
+  .switch:has(button:nth-child(3)[aria-pressed=true])::before { transform:translateX(200%); }
+  .switch button { position:relative; height:32px; padding:0 12px; border:0; border-radius:16px; background:transparent; color:var(--fg); font-size:13px; transition:color .35s, transform .15s; }
+  .switch button:active { transform:scale(.94); }
+  .switch button[aria-pressed=true] { color:var(--on-accent); }
+  @media (prefers-reduced-motion: reduce) { .switch::before, .switch button { transition:none; } }
+  /* the chat, above the bar's controls: it folds away under the notch */
+  #composer { transition:padding .35s ease; }
+  #composer.chatted { padding-top:32px; }
+  #notch { position:absolute; top:-1px; left:50%; translate:-50% 0; display:grid; place-items:center; width:112px; height:24px; padding:0;
+    border:1px solid var(--accent); border-radius:0 0 16px 16px; background:var(--card); color:var(--fg); animation:notch .25s ease-out; }
+  #notch svg { width:16px; height:16px; transition:rotate .3s; }
+  #notch[aria-expanded=false] svg { rotate:180deg; }
+  @keyframes notch { from { opacity:0; translate:-50% -100%; } }
+  #chat { display:grid; grid-template-rows:1fr; transition:grid-template-rows .35s ease, margin .35s ease, opacity .25s, visibility 0s; }
+  #chat.closed { grid-template-rows:0fr; margin-bottom:-9px; opacity:0; visibility:hidden;
+    transition:grid-template-rows .35s ease, margin .35s ease, opacity .25s, visibility 0s .35s; }
+  /* reaches the bar's edges so the wheel works there too, and never passes the scroll on to the cards */
+  #log { display:flex; flex-direction:column; gap:8px; min-height:0; max-height:min(46vh, 420px); padding:0 12px; overflow:auto;
+    overscroll-behavior:contain; will-change:scroll-position; text-shadow:none; }
+  /* a line across the whole bar separates the chat from what you type in */
+  #chat { margin:0 -12px; border-bottom:1px solid color-mix(in srgb, var(--accent) 60%, transparent); }
+  #log > :last-child { margin-bottom:10px; }
+  /* the rim's bending is costly to draw, so it rests while the chat is open or the bar is changing size */
+  #composer.talking, #composer.moving { backdrop-filter:blur(8px) saturate(1.5) brightness(.8); }
+  /* a reply's formatting */
+  .md { white-space:normal; }
+  .md :where(p, h1, h2, h3, h4, h5, h6, ul, ol, pre, blockquote, table, hr) { margin:0; }
+  .md > * + *, .md li > * + *, .md blockquote > * + * { margin-top:8px; }
+  .md > * + :where(h1, h2, h3) { margin-top:14px; }
+  .md p { white-space:pre-wrap; }
+  .md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { font-size:1em; font-weight:700; line-height:1.3; }
+  .md h1 { font-size:1.5em; } .md h2 { font-size:1.3em; } .md h3 { font-size:1.15em; }
+  .md strong { font-weight:700; }
+  .md ul, .md ol { padding-left:22px; }
+  .md li + li { margin-top:4px; }
+  .md code { padding:1px 4px; border-radius:4px; background:rgba(127,127,127,.2); font:.92em ui-monospace, Consolas, monospace; }
+  .md pre { padding:8px 10px; overflow:auto; border-radius:8px; background:rgba(127,127,127,.14); white-space:pre; }
+  .md pre code { padding:0; background:none; }
+  .md blockquote { padding-left:10px; border-left:3px solid var(--line); }
+  .md hr { border:0; border-top:1px solid var(--line); }
+  .md table { display:block; overflow:auto; border-collapse:collapse; }
+  .md th, .md td { padding:4px 8px; border:1px solid var(--line); text-align:left; }
+  .md .link { text-decoration:underline; overflow-wrap:anywhere; }
+  .msg { flex:none; align-self:flex-start; max-width:85%; padding:8px 12px; border-radius:16px; background:var(--card); font-size:14.4px; line-height:20px; white-space:pre-wrap; overflow-wrap:anywhere; animation:msg .25s ease-out; }
+  @keyframes msg { from { opacity:0; transform:translateY(8px); } }
+  .msg.mine { align-self:flex-end; background:var(--accent); color:var(--on-accent); }
+  .msg.err { color:var(--err); }
+  .msg .strip { margin-bottom:6px; }
+  /* three dots until the reply arrives; the bubble then grows into it */
+  .dots { display:none; gap:4px; padding:7px 0; }
+  .msg.waiting .dots { display:flex; }
+  .dots i { width:6px; height:6px; border-radius:50%; background:currentColor; animation:dot 1s ease-in-out infinite; }
+  .dots i:nth-child(2) { animation-delay:.15s; }
+  .dots i:nth-child(3) { animation-delay:.3s; }
+  @keyframes dot { 0%, 60%, 100% { opacity:.3; transform:none; } 30% { opacity:1; transform:translateY(-3px); } }
+  #grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(264px, 100%), 1fr)); grid-auto-rows:500px; gap:12px; padding:16px 16px 180px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
+  /* every card is the same size; the picture takes all the height the text and controls do not use */
+  .view { position:relative; flex:1 1 0; min-height:180px; overflow:hidden; display:grid; place-items:center; color:var(--mute); text-align:center; padding:8px; }
+  /* a blurred copy fills what a wide or tall picture leaves over */
+  .view::before { content:''; position:absolute; inset:-24px; background:var(--pic) center / cover; filter:blur(18px) brightness(.55); }
+  /* the img box is exactly the picture, so its rounded corners show whatever the shape */
+  button.open { display:flex; align-items:center; justify-content:center; padding:0; border:0; background:none; cursor:default; } /* never a magnifier */
+  button.open img { max-width:100%; max-height:100%; min-width:0; min-height:0; border-radius:10px; display:block; }
+  .view button.open { position:absolute; left:8px; top:8px; width:calc(100% - 16px); height:calc(100% - 16px); }
+  .view button.open img { transition:transform .2s; }
+  .view button.open:hover img { transform:scale(1.02); }
+  .view.err { color:var(--err); font-size:16px; overflow:auto; }
+  .view.err::before { content:none; } /* its oversized blur would give the message scrollbars */
+  /* waiting for a picture: the dots drawn by dotField(), on the page's own background */
+  .view:has(> .field) { background:var(--bg); }
+  .field { position:absolute; inset:0; width:100%; height:100%; color:var(--accent); }
+  @media (prefers-color-scheme: dark) { .field { color:color-mix(in srgb, var(--accent) 75%, white); } }
+  @keyframes s { to { transform:rotate(360deg); } }
+  /* the pictures it was made from, each in its own shape; extra ones go to a second row */
+  .made { flex:none; margin-top:8px; padding:10px 12px 2px; border-top:1px solid var(--line); }
+  .made[hidden] { display:none; }
+  .strip { display:flex; flex-wrap:wrap; gap:6px; }
+  .strip button.open { height:48px; min-width:28px; max-width:100%; border:1.5px solid var(--accent); border-radius:8px; overflow:hidden; }
+  .strip button.open img { height:100%; width:auto; max-width:100%; object-fit:contain; border-radius:6px; }
+  /* the prompt gives up height before the buttons do */
+  .info { flex:0 1 auto; min-height:20px; display:flex; flex-direction:column; margin:8px 12px 0; }
+  .info:has(> .meta:only-child:empty) { display:none; } /* no prompt: the picture gets the room */
+  .name { flex:none; margin:0 0 2px; font-size:17px; font-weight:600; line-height:23px; overflow-wrap:anywhere; }
+  /* the whole prompt, wrapped; only a very long one scrolls */
+  .meta { min-height:0; max-height:200px; overflow:auto; overflow-wrap:anywhere; font-size:14.4px; line-height:20px; color:var(--mute); }
+  .meta.tool { text-align:center; font-size:22px; font-weight:600; line-height:30px; color:var(--fg); }
+  .row { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:40px 40px; gap:8px; padding:8px 12px 12px; }
+  .row > * { font-size:18px; }
+  .row input { grid-column:1 / -1; min-width:0; }
+  .row > button { grid-row:2; }
+  .row > button:only-child { grid-column:1 / -1; } /* Stop spans the card */
+  .tile { animation:in .25s ease-out; transition:opacity .2s, transform .2s; }
+  .tile.gone { opacity:0; transform:scale(.92); }
+  @keyframes in { from { opacity:0; transform:translateY(6px); } }
+  #viewer { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; padding:0; border:0; overflow:hidden; color:#eee; background:rgba(0,0,0,0); transition:background .25s; }
+  #viewer::backdrop { background:transparent; }
+  #viewer.on { background:rgba(0,0,0,.9); }
+  #big { position:absolute; object-fit:cover; border-radius:10px; cursor:default; user-select:none; touch-action:none; transition:left .25s, top .25s, width .25s, height .25s; }
+  #big.zoomed { cursor:grab; }
+  #big.still { cursor:grabbing; transition:none; }
+  #caption, #shut { position:absolute; opacity:0; transition:opacity .25s; }
+  #viewer.on #caption, #viewer.on #shut { opacity:1; }
+  #caption { left:50%; top:16px; transform:translateX(-50%); width:max-content; max-width:min(calc(100% - 136px), 700px); max-height:40px; overflow:auto; margin:0; padding:4px 12px; border-radius:8px; background:rgba(0,0,0,.7); font-size:13px; }
+  /* editing tools: a drawing layer over the picture and a toolbar fixed at the bottom */
+  #layer { position:absolute; display:none; border-radius:10px; cursor:crosshair; touch-action:none; transition:left .25s, top .25s, width .25s, height .25s; }
+  #layer.brushing { cursor:none; }
+  #layer.on { display:block; }
+  #layer.see-through { opacity:.55; }
+  #tools { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); z-index:1; display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:4px; width:max-content; max-width:calc(100% - 16px); padding:6px 8px; border-radius:22px; border:1px solid rgba(255,255,255,.1); background:#222; box-shadow:0 8px 32px rgba(0,0,0,.5); color:#eee; font-size:14px; opacity:0; transition:opacity .25s; }
+  #viewer.on #tools { opacity:1; }
+  #sizes { position:absolute; z-index:3; width:232px; padding:8px; border:1px solid rgba(255,255,255,.08); border-radius:20px; background:#242424; box-shadow:0 12px 40px rgba(0,0,0,.55); animation:in .18s ease-out; }
+  #sizes button { display:flex; align-items:center; gap:12px; width:100%; height:44px; padding:0 10px; border:0; border-radius:12px; background:transparent; color:#eee; font-size:16px; text-align:left; }
+  #sizes button:hover, #sizes button:focus-visible { background:rgba(255,255,255,.08); outline:0; }
+  #sizes svg { stroke-width:1.8; }
+  #sizes span { margin-left:auto; color:#9a9a9a; }
+  button.tb { display:flex; align-items:center; justify-content:center; gap:8px; min-width:40px; padding:0 10px; border-color:transparent; border-radius:14px; background:transparent; color:#eee; }
+  button.tb:hover { background:rgba(255,255,255,.08); }
+  button.tb[aria-pressed=true] { background:rgba(255,255,255,.16); }
+  button.tb.go { border-radius:50%; padding:0; width:40px; background:var(--accent); color:var(--on-accent); }
+  button.tb:disabled { opacity:.35; background:transparent; }
+  button.tb.go:disabled { opacity:.5; background:var(--accent); }
+  .divider { width:1px; height:24px; margin:0 4px; background:#444; }
+  #tools > span:not([class]):not(#status) { padding:0 8px; }
+  input.swatch { width:40px; padding:6px; border:0; background:none; cursor:pointer; }
+  input.swatch::-webkit-color-swatch-wrapper { padding:2px; }
+  input.swatch::-webkit-color-swatch { border:0; border-radius:50%; }
+  /* Erase: a two-row panel, title and actions above, brush size below */
+  #tools.panel { flex-direction:column; flex-wrap:nowrap; align-items:stretch; gap:8px; width:min(480px, calc(100% - 16px)); padding:10px 18px; border-color:#2c2c2c; border-radius:24px; background:#1a1a1a; }
+  .head { display:flex; align-items:center; gap:8px; }
+  .head strong { flex:1; font-size:18px; font-weight:600; }
+  .head .divider { height:30px; }
+  .head button.tb.go { width:auto; padding:0 22px; border-radius:12px; font-size:16px; }
+  .panel hr { width:100%; margin:0; border:0; border-top:1px solid #333; }
+  .size { display:flex; align-items:center; gap:16px; height:40px; color:#ccc; }
+  .size input[type=range] { flex:1; min-width:0; height:8px; padding:0; border:0; border-radius:4px; appearance:none; cursor:pointer; background:linear-gradient(to right, var(--accent) var(--fill), #333 var(--fill)); }
+  .size input[type=range]::-webkit-slider-thumb { appearance:none; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.5); }
+  .size output { min-width:72px; padding:5px 8px; border:1px solid #333; border-radius:10px; background:#262626; color:#eee; text-align:center; }
+  /* the text row is exactly as wide as the icons above it (it adds no width of its own), the same distance from every
+     edge, with its round ends following the panel's corners */
+  #tools:has(.sendline) { row-gap:8px; padding:8px; border-radius:30px; }
+  /* one field with Send inside its end; the text has its own space and scrolls there, never under the button */
+  .sendline { display:flex; flex-basis:100%; width:0; min-width:100%; gap:8px; padding:3px; border:1px solid #3a3a3a; border-radius:22px; background:#161616; }
+  .sendline:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:1px; }
+  input.say { flex:1; min-width:0; height:36px; padding:0 0 0 13px; border:0; outline:0; background:none; color:#eee; }
+  input.say:focus-visible { outline:0; } /* the whole field shows the ring */
+  .sendline button.tb.go { flex:none; width:36px; min-width:36px; height:36px; }
+  #status:empty { display:none; }
+  #status { flex-basis:100%; text-align:center; color:#ff8a80; font-size:13px; }
+  input.popup { position:absolute; z-index:2; width:240px; background:#222; color:#eee; border-color:var(--accent); }
+  #shut { top:12px; right:12px; width:40px; height:40px; }
+  #shut svg { width:18px; height:18px; }
+  /* Settings: a small liquid glass window in the middle of the app, only as tall as what is in it. Dark on both themes. */
+  #settings { position:fixed; inset:0; margin:auto; width:min(680px, calc(100% - 32px)); height:fit-content; max-width:none; max-height:calc(100% - 32px); padding:0; overflow:hidden;
+    border:1px solid color-mix(in srgb, var(--accent) 60%, transparent); border-radius:23.4px; background:rgba(20,20,24,.5); color:#f2f2f2; color-scheme:dark;
+    backdrop-filter:url(#setlens) blur(12px) saturate(1.72) brightness(.75); text-shadow:0 1px 3px rgba(0,0,0,.6); font:16.9px/23.4px "Segoe UI", system-ui, sans-serif;
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.36), inset 0 -1px 1px rgba(255,255,255,.18), inset 0 0 24px rgba(255,255,255,.063), 0 16px 48px rgba(0,0,0,.45); }
+  /* the rim's bending is costly to draw, so it rests while the window is changing size */
+  #settings.moving { backdrop-filter:blur(12px) saturate(1.72) brightness(.75); }
+  /* light catching two corners of the rim, as on the prompt bar */
+  #settings::before { content:''; position:absolute; inset:0; border-radius:inherit; padding:1px; pointer-events:none;
+    background:linear-gradient(135deg, rgba(255,255,255,.5), transparent 25%, transparent 75%, color-mix(in srgb, var(--accent) 60%, white));
+    mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite:exclude; }
+  #settings[open] { display:flex; flex-direction:column; animation:in .18s ease-out; }
+  #settings::backdrop { background:rgba(0,0,0,.25); } /* light, so the cards show through the glass */
+  #settings :focus-visible { outline:2px solid #6aa9f5; outline-offset:1px; }
+  #settings :where(h2, h3, h4, p) { margin:0; }
+  #settings button, #settings input, #settings select, #settings textarea { height:36.4px; border:0; border-radius:10.4px; background:rgba(255,255,255,.1); color:#f2f2f2; font:inherit; }
+  #settings button { padding:0 13px; background:rgba(255,255,255,.16); white-space:nowrap; }
+  #settings button:hover:not(:disabled) { background-color:rgba(255,255,255,.24); }
+  #settings option { background:#232327; color:#f2f2f2; text-shadow:none; }
+  #settings svg { flex:none; width:19.5px; height:19.5px; stroke-width:1.8; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; }
+  #settings > header { flex:none; display:flex; align-items:center; justify-content:space-between; height:60px; padding:0 18px 0 30px; border-bottom:1px solid rgba(255,255,255,.14); }
+  #settings h2 { font-size:17.6px; font-weight:700; }
+  #settings #set-close { display:grid; place-items:center; width:33.8px; height:33.8px; padding:0; background:transparent; }
+  .set-body { flex:1 1 auto; display:flex; min-height:0; } /* fills the window while it changes height */
+  #settings nav { flex:none; display:flex; flex-direction:column; gap:2.6px; width:180px; padding:20px 18px; overflow:auto; border-right:1px solid rgba(255,255,255,.12); background:rgba(0,0,0,.18); }
+  .search { flex:none; display:flex; align-items:center; gap:7.8px; height:36.4px; margin-bottom:5.2px; padding-left:10.4px; border-radius:10.4px; background:rgba(255,255,255,.09); color:#c4c4c4; }
+  #settings .search input { flex:1; min-width:0; width:100%; padding:0 5.2px 0 0; background:transparent; }
+  #settings .search input:focus-visible { outline:0; } /* the caret shows where you are */
+  .search input::placeholder { color:#b4b4b4; }
+  .search input::-webkit-search-cancel-button { appearance:none; }
+  #settings nav button { flex:none; display:flex; align-items:center; gap:9.1px; padding:0 10.4px; background:transparent; text-align:left; transition:background-color .2s; }
+  #settings nav button:hover { background:rgba(255,255,255,.1); }
+  #settings nav button[aria-current] { background:rgba(255,255,255,.17); }
+  .set-pages { flex:1; min-width:0; overflow:auto; overscroll-behavior:contain; padding:14px 28px 18px; }
+  .set-pages::-webkit-scrollbar, #settings textarea::-webkit-scrollbar { width:10.4px; }
+  .set-pages::-webkit-scrollbar-thumb, #settings textarea::-webkit-scrollbar-thumb { border-radius:5.2px; background:rgba(255,255,255,.3); }
+  #settings.growing :is(nav, .set-body, .set-pages) { overflow:hidden; } /* no scrollbar flashing by while the height changes */
+  /* page names are for screen readers and search; the chosen button already says where you are */
+  #settings h3 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  #set-none { padding:10.4px 0; color:#c4c4c4; }
+  .item { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:7.8px 13px; padding:10.4px 0; border-bottom:1px solid rgba(255,255,255,.1); }
+  .item:last-child { border-bottom:0; }
+  .about { flex:1 1 122.2px; min-width:0; }
+  #settings h4 { display:flex; flex-wrap:wrap; align-items:center; gap:0 7.8px; font-size:16.9px; font-weight:600; }
+  #settings .about p { font-size:15px; line-height:20.8px; color:#c9c9c9; overflow-wrap:anywhere; }
+  #settings .about p:empty { display:none; }
+  #settings .about p[role=status] { color:#fff; }
+  .badge { padding:0 7.8px; border-radius:6.5px; background:rgba(255,255,255,.13); color:#d4d4d4; font-size:13.7px; line-height:19.5px; }
+  .controls { display:flex; gap:7.8px; max-width:100%; }
+  #key-form { flex:1 1 100%; }
+  #settings .controls input { flex:1; min-width:0; padding:0 13px; }
+  #settings .controls input::placeholder, .item textarea::placeholder { color:#b4b4b4; }
+  #settings .controls select { width:247px; max-width:100%; min-width:0; appearance:none; padding:0 33.8px 0 13px; cursor:pointer;
+    background:rgba(255,255,255,.1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='9' viewBox='0 0 10 7' fill='none' stroke='%23d0d0d0' stroke-width='1.5'%3E%3Cpath d='M1 1.5l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 9px center; }
+  .seg { display:flex; border-radius:10.4px; background:rgba(255,255,255,.09); }
+  #settings .seg button { min-width:0; padding:0 10.4px; border:1px solid transparent; background:transparent; }
+  #settings .seg button[aria-pressed=true] { border-color:rgba(255,255,255,.22); background:rgba(255,255,255,.17); }
+  .item.tall { display:block; }
+  #settings .item textarea { display:block; width:100%; height:clamp(90px, 22vh, 180px); min-height:57.2px; max-height:340px; margin-top:6.5px; padding:5.2px 11.7px; resize:vertical; }
+  /* a very narrow window puts the pages above their contents, and the whole of it scrolls */
+  @media (max-width:560px) {
+    .set-body { flex-direction:column; overflow:auto; }
+    #settings > header { height:52px; padding:0 12px 0 20px; }
+    #settings nav { flex-direction:row; flex-wrap:wrap; width:auto; overflow:visible; border-right:0; padding:12px 14px; border-bottom:1px solid rgba(255,255,255,.12); }
+    .search { width:100%; }
+    .set-pages { flex:none; overflow:visible; padding:6px 18px 14px; }
+    .seg { flex-wrap:wrap; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; animation-duration:0s !important; } }
+</style>
+</head>
+<body>
+<main id="grid"></main>
+<footer id="composer">
+  <div id="pause" role="alert" hidden><span id="why"></span><button id="resume">Resume</button></div>
+  <div id="signin" role="status" hidden><span id="signwhy"></span><button id="login">Sign in</button></div>
+  <button id="notch" aria-controls="chat" aria-expanded="true" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+  <div id="chat" class="closed">
+    <div id="log" role="log" aria-label="Chat"></div>
+  </div>
+  <div id="refs" hidden></div>
+  <div class="bar">
+    <button id="attach" class="round" aria-label="Attach pictures" title="Attach pictures (or paste)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button id="gear" class="round" aria-label="Settings" title="Settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M19 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM11 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg></button>
+    <textarea id="prompt" rows="1" aria-label="Describe the image" placeholder="Describe an image"></textarea>
+    <button id="flush" class="round away" aria-label="Flush" title="Flush" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 3.5V7h-3.5"/></svg></button>
+    <div id="engine" class="switch" role="group" aria-label="Make images with" hidden>
+      <button data-engine="browser" aria-pressed="true" title="Make images on the ChatGPT website, in the built-in browser">Browser</button>
+      <button data-engine="codex" aria-pressed="false" title="Make images with Codex: lighter, uses your Codex limit">Codex</button>
+      <button data-engine="api" aria-pressed="false" title="Make images with your OpenAI API key: OpenAI bills each use" hidden>API</button>
+    </div>
+    <button id="go" class="round" aria-label="Generate" title="Generate (Enter). Shift+Enter starts another prompt."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg></button>
+  </div>
+  <input id="file" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+</footer>
+<svg class="defs" aria-hidden="true">
+  <filter id="lens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feImage id="lensmap" x="0" y="0" preserveAspectRatio="none" result="map"/>
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="43" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="setlens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feImage id="setmap" x="0" y="0" preserveAspectRatio="none" result="map"/>
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="43" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+<dialog id="viewer" aria-label="Image viewer. Scroll or press plus and minus to zoom, Escape to close.">
+  <img id="big" alt="" draggable="false">
+  <canvas id="layer" aria-label="Drawing area"></canvas>
+  <p id="caption"></p>
+  <div id="tools" role="toolbar" aria-label="Editing tools"></div>
+  <button id="shut" class="ghost x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</dialog>
+<dialog id="settings" aria-labelledby="set-title">
+  <header>
+    <h2 id="set-title">Settings</h2>
+    <button id="set-close" aria-label="Close settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </header>
+  <div class="set-body">
+    <nav aria-label="Settings pages">
+      <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM15.5 15.5L20 20"/></svg><input id="set-search" type="search" placeholder="Search" aria-label="Search settings" autocomplete="off" autofocus></label>
+      <button data-page="account"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM5 20.5v-2A4.5 4.5 0 0 1 9.5 14h5a4.5 4.5 0 0 1 4.5 4.5v2z"/></svg>Account</button>
+      <button data-page="api"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5V21"/></svg>API</button>
+      <button data-page="instructions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v9a1.5 1.5 0 0 1-1.5 1.5h-8l-5 4v-4H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5zM8 9h8M8 12.5h5"/></svg>Instructions</button>
+    </nav>
+    <div class="set-pages">
+      <p id="set-none" hidden>No settings match your search.</p>
+      <section data-page="account">
+        <h3>Account</h3>
+        <div class="item">
+          <div class="about"><h4>Codex</h4><p id="codex-who" role="status"></p></div>
+          <div class="controls"><button id="codex-act">Sign in</button></div>
+        </div>
+        <div class="item">
+          <div class="about"><h4>ChatGPT browser</h4><p>For the Browser engine. Otherwise it closes with Settings.</p><p id="browser-note" role="status"></p></div>
+          <div class="controls"><button id="browser-open">Open</button></div>
+        </div>
+      </section>
+      <section data-page="api">
+        <h3>API</h3>
+        <div class="item">
+          <div class="about"><h4>OpenAI API key <span class="badge">Billed by OpenAI</span></h4><p id="key-state" role="status"></p></div>
+          <div class="controls"><button id="key-test" hidden>Test</button><button id="key-remove" hidden>Remove</button></div>
+          <form id="key-form" class="controls"><input id="key" type="password" placeholder="sk-…" aria-label="OpenAI API key" autocomplete="off" spellcheck="false"><button>Save</button></form>
+        </div>
+        <div class="item">
+          <div class="about"><h4>Image model</h4></div>
+          <div class="controls"><select data-pref="imageModel" aria-label="Image model"><option value="gpt-image-2.6-flare">Image 2.6 Flare (faster)</option><option value="gpt-image-2.6-sunburst">Image 2.6 Sunburst (detail)</option></select></div>
+        </div>
+        <div class="item">
+          <div class="about"><h4>Image quality</h4></div>
+          <div id="quality" class="seg controls" role="group" aria-label="Image quality"><button value="auto">Auto</button><button value="low">Low</button><button value="medium">Medium</button><button value="high">High</button></div>
+        </div>
+        <div class="item">
+          <div class="about"><h4>Chat model</h4></div>
+          <div class="controls"><select data-pref="chatModel" aria-label="Chat model"><option value="gpt-6.2-sol">GPT-6.2 Sol (balanced)</option><option value="gpt-6-luna">GPT-6 Luna (cheapest)</option><option value="gpt-6.2-astra">GPT-6.2 Astra (strongest)</option></select></div>
+        </div>
+      </section>
+      <section data-page="instructions">
+        <h3>Instructions</h3>
+        <div class="item tall">
+          <div class="about"><h4>Images</h4><p>Goes at the start of new images and typed changes, not the editing tools.</p></div>
+          <textarea data-pref="imageInstructions" aria-label="Instructions for images" maxlength="4000" placeholder="e.g. bright studio light, room for a headline"></textarea>
+        </div>
+        <div class="item tall">
+          <div class="about"><h4>Chat</h4><p>Goes at the start of each new chat. API repeats it, as it keeps no chats.</p></div>
+          <textarea data-pref="chatInstructions" aria-label="Instructions for chat" maxlength="4000" placeholder="e.g. short answers, three ideas at a time"></textarea>
+        </div>
+      </section>
+    </div>
+  </div>
+</dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+const grid = $('grid');
+const MAX = 2, MAX_REFS = 4;
+let running = 0, paused = false, uploading = 0, refs = [];
+let talk = [], talkDay = 0; // the chat on screen and the day it began
+let session = null; // names the engine's chat that holds this conversation; a new name makes it start over
+const queue = [];
+const app = window.__TAURI__; // set in the desktop app, absent in the browser version
+const url = (file) => (app ? app.core.convertFileSrc(file, 'out') : '/out/' + encodeURIComponent(file));
+
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}
+
+function pump() {
+  while (!paused && running < MAX && queue.length) { running++; queue.shift()().finally(() => { running--; pump(); }); }
+}
+function pause(why) { paused = true; $('why').textContent = why + ' Waiting images are on hold; press Resume once your limit has reset.'; $('pause').hidden = false; }
+$('resume').onclick = () => { paused = false; $('pause').hidden = true; pump(); };
+onbeforeunload = (e) => { if (running || queue.length) e.preventDefault(); }; // reloading would drop waiting prompts
+
+if (app) {
+  let warned = false;
+  app.window.getCurrentWindow().onCloseRequested((e) => {
+    if (warned || (!running && !queue.length)) return;
+    warned = true; e.preventDefault();
+    renderRefs('Images are still generating or waiting. Close again to quit and drop them.');
+  });
+}
+
+// the user picks what makes the images: Codex unless they chose Browser or API. Only the desktop app has the last two.
+const picked = localStorage.getItem('engine-choice');
+let engine = !app ? 'browser' : picked === 'browser' || picked === 'api' ? picked : 'codex';
+let signingIn = false;
+let codexChanged = () => {}; // the Settings window watches sign-ins through this
+// what the Settings window saves (settings.js); a missing value means the default
+const prefs = (() => { try { return JSON.parse(localStorage.getItem('prefs')) || {}; } catch { return {}; } })();
+function savePref(name, value) { prefs[name] = value; localStorage.setItem('prefs', JSON.stringify(prefs)); }
+// sent with every job: what makes it, the standing image instructions, and the API choices
+const setupFor = (using) => ({ engine: using, instructions: prefs.imageInstructions || '',
+  api: { imageModel: prefs.imageModel || '', quality: prefs.quality || '', chatModel: prefs.chatModel || '' } });
+let browserWork = 0; // browser images running or waiting, and flushes
+// away from Browser, the browser goes as soon as nothing needs it any more
+function closeUnusedBrowser() {
+  if (app && engine !== 'browser' && !browserWork) app.core.invoke('close_browser').catch(() => {});
+}
+// one notice row for both engines: its button signs in to Codex, or opens the browser's ChatGPT window
+function signNote(text) {
+  $('signwhy').textContent = text; $('signin').hidden = !text;
+  $('login').textContent = engine === 'codex' ? 'Sign in' : 'Open ChatGPT';
+}
+async function checkCodex() {
+  if (signingIn) return;
+  signNote('');
+  if (engine !== 'codex') return;
+  try { if (!(await app.core.invoke('codex_status')) && engine === 'codex') signNote('Codex is not signed in.'); }
+  catch (e) { if (engine === 'codex') signNote(e.error || String(e)); }
+}
+// flush shows for the browser, which keeps chats there, and whenever there is a chat on screen to clear
+function placeFlush() {
+  $('flush').classList.toggle('away', engine !== 'browser' && !talk.length);
+  $('flush').title = engine === 'browser' ? 'Flush: clear the chat, archive the kept chats and start fresh' : 'Flush: clear the chat and start a new one';
+}
+function choose(name) {
+  engine = name;
+  for (const b of $('engine').children) b.setAttribute('aria-pressed', String(b.dataset.engine === name));
+  placeFlush();
+  checkCodex();
+  closeUnusedBrowser();
+}
+// the API engine is offered only while a key is saved
+function offerApi(ending) {
+  $('engine').querySelector('[data-engine=api]').hidden = !ending;
+  if (!ending && engine === 'api') choose('codex');
+}
+async function signInCodex() {
+  signingIn = true; $('login').disabled = true;
+  if (engine === 'codex') signNote('Finish signing in in your web browser…');
+  let problem = '';
+  try { await app.core.invoke('codex_login'); }
+  catch (e) { problem = e.error || String(e); }
+  signingIn = false; $('login').disabled = false;
+  if (problem && engine === 'codex') signNote(problem); else checkCodex();
+  codexChanged(problem);
+}
+if (app) {
+  $('engine').hidden = false;
+  $('flush').hidden = false; // desktop only; shown or tucked away by placeFlush
+  for (const b of $('engine').children) b.onclick = () => { localStorage.setItem('engine-choice', b.dataset.engine); choose(b.dataset.engine); };
+  $('login').onclick = async () => {
+    if (engine === 'browser') {
+      $('login').disabled = true;
+      try { await app.core.invoke('browser_show'); }
+      catch (e) { signNote(e.error || String(e)); }
+      $('login').disabled = false;
+      return;
+    }
+    await signInCodex();
+  };
+  $('flush').onclick = async () => {
+    if (running || queue.length || talk.some((m) => m.job)) return renderRefs('Wait for the images and replies to finish, or Stop them, then flush.');
+    clearChat();
+    const browser = engine === 'browser', results = [];
+    $('flush').disabled = true; $('flush').classList.add('working');
+    if (browser) browserWork++;
+    renderRefs('Archiving the chats…');
+    try { if (await app.core.invoke('codex_flush', { staleOnly: false })) results.push('Codex chat archived.'); }
+    catch (e) { results.push(e.error || String(e)); }
+    if (browser) {
+      try { results.push(await app.core.invoke('flush_slots')); }
+      catch (e) { results.push(e.error || String(e)); }
+      browserWork--;
+    }
+    $('flush').disabled = false; $('flush').classList.remove('working');
+    renderRefs(results.join(' ') || 'Chat cleared.');
+    closeUnusedBrowser();
+  };
+  $('engine').querySelector('[data-engine=api]').hidden = engine !== 'api'; // until the saved key has been looked up
+  choose(engine);
+  app.core.invoke('api_key_status').then(offerApi).catch(() => offerApi(null));
+}
+
+async function call(path, body) {
+  if (app) {
+    return app.core.invoke(path.slice('/api/'.length), body)
+      .catch((e) => { throw Object.assign(new Error(e.error || String(e)), { limit: e.limit }); });
+  }
+  const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    .catch(() => { throw new Error('Lost contact with the app. If the image finished, it will show after a page reload.'); });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Request failed'), { limit: j.limit });
+  return j;
+}
+
+function renderRefs(note = '') {
+  const chips = refs.map((file) => {
+    const x = el('button', { className: 'ghost x' });
+    x.append($('shut').firstElementChild.cloneNode(true));
+    x.setAttribute('aria-label', 'Remove attached image');
+    x.onclick = () => { refs = refs.filter((f) => f !== file); renderRefs(); };
+    return el('span', { className: 'ref' }, picture(file, 'Attached image', 'Attached image'), x);
+  });
+  $('refs').replaceChildren(...chips, el('span', { className: 'note', textContent: note }));
+  $('refs').hidden = !chips.length && !note;
+}
+function addRef(file) {
+  if (refs.includes(file)) return renderRefs();
+  if (refs.length >= MAX_REFS) return renderRefs(`Only ${MAX_REFS} images can be attached. Remove one first.`);
+  refs.push(file); renderRefs();
+}
+
+$('prompt').addEventListener('paste', (e) => {
+  const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
+  if (!files.length) return; // plain text pastes as usual
+  e.preventDefault();
+  attach(files);
+});
+$('attach').onclick = () => $('file').click();
+$('file').onchange = (e) => { attach([...e.target.files]); e.target.value = ''; };
+
+function attach(files) {
+  for (const f of files) {
+    uploading++; $('go').disabled = !$('go').classList.contains('writing'); renderRefs('Attaching…'); // Stop stays usable
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try { const { file } = await call('/api/upload', { data: reader.result }); addRef(file); }
+      catch (err) { renderRefs(err.message); }
+      finally { if (!--uploading) $('go').disabled = false; } // a reply being written keeps it enabled too
+    };
+    reader.readAsDataURL(f);
+  }
+}
+
+// liquid glass: a displacement map that bends what is behind the prompt bar, strongest at its rounded rim
+function drawLens(box = $('composer'), map_ = $('lensmap'), r = 28) {
+  const w = box.offsetWidth, h = box.offsetHeight;
+  if (!w || !h) return; // closed or hidden
+  const canvas = el('canvas', { width: w, height: h }), g = canvas.getContext('2d'), map = g.createImageData(w, h);
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i += 4) {
+      const dx = x - Math.min(Math.max(x, r), w - r), dy = y - Math.min(Math.max(y, r), h - r), len = Math.hypot(dx, dy);
+      const bend = len ? Math.min(1, len / r) ** 3 / len : 0;
+      map.data.set([128 - 127 * dx * bend, 128 - 127 * dy * bend, 128, 255], i);
+    }
+  }
+  g.putImageData(map, 0, 0);
+  for (const [name, value] of [['href', canvas.toDataURL()], ['width', w], ['height', h]]) map_.setAttribute(name, value);
+}
+// the bar grows with text and attachments; keep the glass fitted and the last cards reachable
+let lensDue;
+new ResizeObserver(() => {
+  // room for the bar and its attachments; the chat floats over the cards, so opening or hiding it never moves them
+  grid.style.paddingBottom = $('refs').offsetHeight + document.querySelector('.bar').offsetHeight + 56 + 'px';
+  $('composer').classList.add('moving');
+  clearTimeout(lensDue);
+  lensDue = setTimeout(() => {
+    if (!$('composer').classList.contains('talking')) drawLens();
+    $('composer').classList.remove('moving');
+  }, 150);
+}).observe($('composer'), { box: 'border-box' });
+
+// full-screen viewer: `at` is where the picture is heading, `source` the thumbnail it grew out of
+const viewer = $('viewer'), big = $('big');
+let source, at, drag;
+
+// biggest size that fits between the caption and the toolbar, never larger than the real picture
+function fit() {
+  const { naturalWidth: nw, naturalHeight: nh } = source, top = 68, room = innerHeight - top - 140;
+  const s = Math.min((innerWidth - 32) / nw, room / nh, 1);
+  return { x: (innerWidth - nw * s) / 2, y: top + (room - nh * s) / 2, w: nw * s, h: nh * s };
+}
+const thumbRect = () => { const b = source.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
+const place = (r) => { for (const e of [big, $('layer')]) Object.assign(e.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); };
+
+// at fit size the picture stays put; zoomed, it always covers that fit-size area, so it cannot be dragged away
+function move(r) {
+  const f = fit(), zoomed = r.w > f.w + 1;
+  const hold = (pos, size, start, room) => Math.min(start, Math.max(start + room - size, pos));
+  at = zoomed ? { ...r, x: hold(r.x, r.w, f.x, f.w), y: hold(r.y, r.h, f.y, f.h) } : f;
+  place(at);
+  big.classList.toggle('zoomed', zoomed);
+}
+// zooms to a width while the point (cx, cy) stays under the pointer
+function zoom(width, cx = innerWidth / 2, cy = innerHeight / 2) {
+  const f = fit();
+  const w = Math.min(Math.max(width, f.w), Math.max(f.w * 8, source.naturalWidth * 4));
+  const k = w / at.w;
+  move({ x: cx - (cx - at.x) * k, y: cy - (cy - at.y) * k, w, h: w * (f.h / f.w) });
+}
+
+function openViewer(img, caption) {
+  if (!img.naturalWidth || viewer.open) return;
+  source = img;
+  big.src = img.src; big.alt = img.alt;
+  $('caption').textContent = caption; $('caption').hidden = !caption;
+  viewer.showModal();
+  big.className = 'still';
+  place(thumbRect());
+  big.getBoundingClientRect(); // apply the start position before animating away from it
+  big.className = '';
+  viewer.classList.add('on');
+  move(fit());
+  setMode(null); // from tools.js
+}
+function shutViewer() {
+  if (!viewer.classList.contains('on')) return;
+  setMode(null);
+  viewer.classList.remove('on');
+  big.className = '';
+  place(thumbRect()); // shrink back into the card
+  setTimeout(() => viewer.close(), 250);
+}
+$('shut').onclick = shutViewer;
+// while a tool is open, a stray click or Escape must not throw away what was drawn
+viewer.onclick = (e) => { if (e.target === viewer && !mode) shutViewer(); };
+viewer.oncancel = (e) => { e.preventDefault(); if (!mode) shutViewer(); else if (!marks.length) setMode(null); };
+viewer.onkeydown = (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === '+' || e.key === '=') zoom(at.w * 1.4);
+  if (e.key === '-') zoom(at.w / 1.4);
+};
+// scrolling zooms only while the pointer is on the picture
+viewer.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (e.target === big || e.target === $('layer')) zoom(at.w * Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY);
+}, { passive: false });
+onresize = () => { if (viewer.open) move(fit()); };
+
+// a click toggles zoom; a drag moves a zoomed picture
+big.onpointerdown = (e) => { if (e.button === 0) { drag = { x: e.clientX, y: e.clientY, from: at, moved: false }; big.setPointerCapture(e.pointerId); } };
+big.onpointermove = (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+  drag.moved = true; big.classList.add('still');
+  move({ ...at, x: drag.from.x + dx, y: drag.from.y + dy });
+};
+big.onpointerup = (e) => {
+  if (!drag) return;
+  const clicked = !drag.moved;
+  drag = null; big.classList.remove('still');
+  const f = fit();
+  if (clicked) zoom(at.w > f.w + 1 ? f.w : Math.max(f.w * 2.5, source.naturalWidth), e.clientX, e.clientY);
+};
+big.onpointercancel = () => { drag = null; big.classList.remove('still'); };
+
+// card height follows the column width: room for the picture, what it was made from, the prompt and the buttons
+new ResizeObserver(() => {
+  const width = parseFloat(getComputedStyle(grid).gridTemplateColumns);
+  if (width) grid.style.gridAutoRows = Math.round(width) + 236 + 'px';
+}).observe(grid);
+
+// a picture that opens in the viewer when clicked
+function picture(file, alt, caption) {
+  const img = el('img', { src: url(file), loading: 'lazy', alt });
+  img.dataset.file = file;
+  return el('button', { className: 'open', title: 'View larger', onclick: () => openViewer(img, caption) }, img);
+}
+
+// "2. Sunset by the sea — On a terrace…" reads as a name followed by the description
+function heading(label) {
+  const named = /^[\s\d.)]*([^—\n]{3,60}?)\s+—\s+([\s\S]+)$/.exec(label);
+  return named ? [named[1], named[2]] : ['', label];
+}
+
+// a tool used with no words of your own: its name is all the card has to say
+function toolOnly(text) {
+  return /^(Erase|Remove background|Resize to \S+|Markup|Comment)$/.test(text);
+}
+
+// Erase, Markup and Comment send the original and then the marked copy (tools.js). A card shows only the copy.
+const GUIDE = 'Two pictures are attached: the original, and a copy of it with my markings. Edit the original. ';
+function cardPictures(prompt, files = []) {
+  return prompt?.startsWith(GUIDE) ? files.slice(1) : files;
+}
+
+function sources(files) {
+  const strip = el('div', { className: 'strip' }), box = el('div', { className: 'made' }, strip);
+  const hideIfEmpty = () => { box.hidden = !strip.children.length; };
+  strip.append(...files.map((file) => {
+    const source = picture(file, 'Made from this picture', 'Source image');
+    source.title = 'Made from this picture';
+    source.firstChild.onerror = () => { source.remove(); hideIfEmpty(); }; // the file is gone
+    return source;
+  }));
+  hideIfEmpty();
+  return box;
+}
+
+function makeTile(label, files = []) {
+  const [name, rest] = heading(label);
+  const view = el('div', { className: 'view' });
+  const meta = el('div', { className: toolOnly(rest) ? 'meta tool' : 'meta', textContent: rest, title: label });
+  const info = el('div', { className: 'info' }, ...(name ? [el('p', { className: 'name', textContent: name })] : []), meta);
+  const row = el('div', { className: 'row' });
+  return { root: el('div', { className: 'tile' }, view, info, sources(files), row), view, meta, row, label };
+}
+
+// shows a finished image; used for new results and for history
+function show(t, item) {
+  const { file } = item;
+  t.view.className = 'view';
+  t.view.style.setProperty('--pic', `url("${url(file)}")`);
+  const said = item.label || item.prompt || '';
+  t.view.replaceChildren(picture(file, said || 'Saved image', said));
+  const inp = el('input', { placeholder: 'Change something…' });
+  inp.setAttribute('aria-label', 'Change this image');
+  // with a change typed, sends this picture with it; with the box empty, runs the same prompt again
+  const resend = () => {
+    const text = inp.value.trim();
+    inp.value = '';
+    if (text) addJob('Edit: ' + text, { prompt: text, refs: [file], edit: true });
+    else if (item.prompt) addJob(t.label, { prompt: item.prompt, refs: item.refs || [], edit: !!item.edit, label: item.label });
+    else { inp.placeholder = 'Type what to do first'; inp.focus(); }
+  };
+  inp.onkeydown = (e) => { if (e.key === 'Enter') resend(); };
+  const remove = el('button', { className: 'ghost', textContent: 'Remove' });
+  remove.onclick = async () => {
+    remove.disabled = true;
+    try { await call('/api/discard', { file }); }
+    catch (e) { remove.disabled = false; remove.textContent = 'Not removed'; remove.title = e.message; return; }
+    refs = refs.filter((f) => f !== file); renderRefs();
+    dismiss(t);
+  };
+  t.row.replaceChildren(inp, remove, el('button', { textContent: 'Resend', title: 'Sends your change, or the same prompt again if the box is empty', onclick: resend }));
+}
+
+// makes a change to the grid, then slides each card from where it was to where it now is
+function glide(change) {
+  const before = new Map([...grid.children].map((card) => [card, card.getBoundingClientRect()]));
+  change();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const card of grid.children) {
+    const old = before.get(card);
+    if (!old) continue;
+    const now = card.getBoundingClientRect(), x = old.x - now.x, y = old.y - now.y;
+    if (x || y) card.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 400, easing: 'cubic-bezier(.25,.8,.25,1)' });
+  }
+}
+
+function dismiss(t) {
+  t.root.classList.add('gone');
+  setTimeout(() => glide(() => t.root.remove()), 200);
+}
+
+// While a picture is being made its card shows a field of dots that swell where a few wandering blobs gather.
+const fields = new Set();
+let painted = 0;
+function dotField() {
+  const canvas = el('canvas', { className: 'field', role: 'img', ariaLabel: 'Making the image' });
+  const some = (low, high) => low + Math.random() * (high - low);
+  // two waves of unrelated speeds in each direction, so every card wanders its own way without visibly repeating
+  const wave = () => ({ speed: some(.5, 1.1), from: some(0, 7), speed2: some(1, 2), from2: some(0, 7) });
+  canvas.blobs = Array.from({ length: 4 }, () => ({ x: wave(), y: wave(), size: some(.18, .32), pulse: some(.6, 1.6), beat: some(0, 7) }));
+  if (!fields.size) requestAnimationFrame(paintFields);
+  fields.add(canvas);
+  return canvas;
+}
+
+function drawField(canvas, seconds) {
+  const width = canvas.clientWidth, height = canvas.clientHeight, sharp = devicePixelRatio || 1;
+  if (!width || !height) return;
+  if (canvas.width !== Math.round(width * sharp) || canvas.height !== Math.round(height * sharp)) {
+    Object.assign(canvas, { width: Math.round(width * sharp), height: Math.round(height * sharp) });
+  }
+  const g = canvas.getContext('2d');
+  g.setTransform(sharp, 0, 0, sharp, 0, 0);
+  g.clearRect(0, 0, width, height);
+  g.fillStyle = getComputedStyle(canvas).color;
+  const along = (w) => .5 + .34 * Math.sin(seconds * w.speed + w.from) + .16 * Math.sin(seconds * w.speed2 + w.from2); // 0 to 1
+  const blobs = canvas.blobs.map((b) => ({ x: along(b.x) * width, y: along(b.y) * height,
+    reach: Math.min(width, height) * b.size * (1 + .22 * Math.sin(seconds * b.pulse + b.beat)) }));
+  const gap = 14.5, edge = 14;
+  const columns = Math.floor((width - 2 * edge) / gap) + 1, rows = Math.floor((height - 2 * edge) / gap) + 1;
+  const left = (width - (columns - 1) * gap) / 2, top = (height - (rows - 1) * gap) / 2;
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const x = left + column * gap, y = top + row * gap;
+      let clear = 1; // blobs that meet merge into one larger one
+      for (const b of blobs) clear *= 1 - Math.exp(-((x - b.x) ** 2 + (y - b.y) ** 2) / b.reach ** 2);
+      const near = 1 - clear;
+      g.globalAlpha = .55 + .45 * near;
+      g.beginPath();
+      g.arc(x, y, 1.4 + 2.5 * near ** 1.5, 0, 2 * Math.PI); // the smallest still reads as a dot
+      g.fill();
+    }
+  }
+}
+
+function paintFields(now) {
+  for (const canvas of fields) if (!canvas.isConnected) fields.delete(canvas);
+  if (!fields.size) return; // nothing is being made: no more frames
+  requestAnimationFrame(paintFields);
+  if (now - painted < 32) return; // thirty a second is plenty
+  painted = now;
+  for (const canvas of fields) {
+    const box = canvas.getBoundingClientRect();
+    if (box.bottom < 0 || box.top > innerHeight) continue; // scrolled out of sight
+    const size = `${canvas.clientWidth}x${canvas.clientHeight}`;
+    if (calm.matches && canvas.dataset.still === size) continue; // reduced motion: one still picture
+    canvas.dataset.still = calm.matches ? size : '';
+    drawField(canvas, calm.matches ? 0 : now / 1000);
+  }
+}
+
+function addJob(label, body) {
+  const t = makeTile(label, cardPictures(body.prompt, body.refs));
+  glide(() => grid.prepend(t.root));
+  let job, stopping, using; // job identifies the attempt that is running; using is the engine chosen when it was sent
+  const wait = () => {
+    t.view.className = 'view';
+    if (!t.view.querySelector('.field')) t.view.replaceChildren(dotField()); // it carries on when a waiting job starts
+    const stop = el('button', { className: 'ghost', textContent: 'Stop' });
+    stop.onclick = () => halt(stop);
+    t.row.replaceChildren(stop);
+  };
+  const queueUp = () => { using = engine; if (using === 'browser') browserWork++; wait(); queue.push(run); pump(); };
+  const done = () => { if (using === 'browser') { browserWork--; closeUnusedBrowser(); } };
+  const ended = (message) => {
+    t.view.className = 'view err'; t.view.textContent = message;
+    t.row.replaceChildren(
+      el('button', { className: 'ghost', textContent: 'Remove', onclick: () => dismiss(t) }),
+      el('button', { textContent: 'Resend', onclick: queueUp }));
+  };
+  const halt = async (button) => {
+    const waiting = queue.indexOf(run);
+    if (waiting >= 0) { queue.splice(waiting, 1); done(); return ended('Stopped. Nothing was sent.'); }
+    stopping = true; button.disabled = true; button.textContent = 'Stopping…';
+    try { await call('/api/cancel', { job }); }
+    catch { stopping = false; button.disabled = false; button.textContent = 'Stop'; }
+  };
+  const run = async () => {
+    job = crypto.randomUUID(); stopping = false;
+    wait();
+    try { show(t, await call('/api/generate', { ...body, job, setup: setupFor(using) })); } // an image that finished first is still shown
+    catch (e) {
+      if (e.limit) pause(e.message);
+      ended(stopping ? 'Stopped.' : e.message);
+      if (engine === 'browser' && e.message.includes('Open ChatGPT')) signNote('ChatGPT needs your attention.');
+    }
+    done();
+  };
+  queueUp();
+}
+
+// ---------- chat: one bar for talking and for images ----------
+// ChatGPT answers in text; when an image is wanted it writes an order that the app carries out as a normal card.
+
+const CHAT_GUIDE = 'You are the chat inside my image app. You never create or edit images yourself; the app does that. '
+  + 'Whenever I ask for an image to be generated, made, designed or changed, in any words and any language '
+  + '(such as "generate this", "generate 4", "use the picture and make it" or "just generate it"), do it without asking me to confirm or reword: '
+  + 'answer with nothing but one line per image, in exactly this form: "IMAGE: the full image prompt". '
+  + 'If I name an idea by its number, copy that whole idea. If I described the picture, keep my words and language. '
+  + 'If I did not describe it, write the prompt yourself from our conversation and the attached pictures. '
+  + 'Otherwise (greetings, questions, asking for ideas) reply normally in text, in the language I write in, and never start a line with IMAGE:. '
+  + 'When I ask for ideas or prompts, give each one as a single line in exactly this form: '
+  + '"Idea 1: Short title — the full image prompt". Number them from 1, with a blank line between them, so I can pick by number.';
+
+// the images a reply orders, from its "IMAGE: …" lines, and the rest of the reply
+function orders(reply) {
+  const prompts = [], rest = [];
+  for (const line of reply.split('\n')) {
+    const order = /^[\s*`>-]*IMAGE:[\s*]*(.*?[^\s*`])[\s*`]*$/.exec(line);
+    if (order && prompts.length < 8) prompts.push(order[1]); // a runaway reply cannot use up the allowance
+    else rest.push(line);
+  }
+  return { prompts, rest: rest.join('\n').trim() };
+}
+
+// ChatGPT's formatting, built as elements and never as HTML, so a reply cannot slip anything into the page
+function inline(text) {
+  const match = /(`+)([^`]+?)\1|\*\*(?=\S)([\s\S]*?\S)\*\*|__(?=\S)([\s\S]*?\S)__|~~(?=\S)([\s\S]*?\S)~~|\*(?=[^\s*])([^*]*?[^\s*])\*|\b_(?=[^\s_])([^_]*?[^\s_])_\b|\[([^\]\n]+)\]\((https?:[^\s)]+)\)/.exec(text);
+  if (!match) return text ? [text] : [];
+  const [all, , code, bold, bold2, struck, slanted, slanted2, label, address] = match;
+  // shortcut: a link shows its address instead of opening it; add an "open in browser" command if clicking is wanted
+  const made = code !== undefined ? el('code', { textContent: code })
+    : bold ?? bold2 ? el('strong', {}, ...inline(bold ?? bold2))
+      : struck ? el('del', {}, ...inline(struck))
+        : slanted ?? slanted2 ? el('em', {}, ...inline(slanted ?? slanted2))
+          : el('span', { className: 'link', title: address }, label === address ? label : `${label} (${address})`);
+  return [...inline(text.slice(0, match.index)), made, ...inline(text.slice(match.index + all.length))];
+}
+
+function markdown(text) {
+  const lines = text.replace(/\r/g, '').split('\n'), out = [];
+  const item = /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/, heading = /^\s{0,3}(#{1,6})\s+(.*)$/, rule = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
+  const fence = /^\s*```/, quote = /^\s*>\s?/, row = /^\s*\|.*\|\s*$/;
+  const table = (n) => row.test(lines[n]) && /^\s*\|[\s:|-]*-[\s:|-]*\|\s*$/.test(lines[n + 1] ?? '');
+  const starts = (n) => [item, heading, rule, fence, quote].some((kind) => kind.test(lines[n])) || table(n);
+  const cells = (line, tag) => el('tr', {}, ...line.trim().slice(1, -1).split('|').map((cell) => el(tag, {}, ...inline(cell.trim()))));
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    let m;
+    if (!line.trim()) i++;
+    else if (fence.test(line)) {
+      const code = [];
+      for (i++; i < lines.length && !fence.test(lines[i]); i++) code.push(lines[i]);
+      i++;
+      out.push(el('pre', {}, el('code', { textContent: code.join('\n') })));
+    } else if ((m = heading.exec(line))) { out.push(el(`h${m[1].length}`, {}, ...inline(m[2]))); i++; }
+    else if (rule.test(line)) { out.push(el('hr')); i++; }
+    else if (quote.test(line)) {
+      const quoted = [];
+      while (i < lines.length && quote.test(lines[i])) quoted.push(lines[i++].replace(quote, ''));
+      out.push(el('blockquote', {}, ...markdown(quoted.join('\n'))));
+    } else if (table(i)) {
+      const grid = el('table', {}, cells(line, 'th'));
+      for (i += 2; i < lines.length && row.test(lines[i]); i++) grid.append(cells(lines[i], 'td'));
+      out.push(grid);
+    } else if ((m = item.exec(line))) {
+      const indent = m[1].length, numbered = /\d/.test(m[2]);
+      const list = el(numbered ? 'ol' : 'ul', numbered ? { start: parseInt(m[2], 10) } : {});
+      const same = (n) => { const next = item.exec(lines[n] ?? ''); return next && next[1].length === indent && /\d/.test(next[2]) === numbered ? next : null; };
+      while ((m = same(i))) {
+        const body = [m[3]], hang = new RegExp(`^\\s{0,${indent + m[2].length + 1}}`);
+        // indented lines belong to this item, nested lists among them
+        for (i++; i < lines.length && lines[i].trim() && lines[i].search(/\S/) > indent; i++) body.push(lines[i].replace(hang, ''));
+        let next = i;
+        while (next < lines.length && !lines[next].trim()) next++;
+        if (same(next)) i = next; // a blank line between items does not end the list
+        const [first, ...rest] = markdown(body.join('\n'));
+        list.append(el('li', {}, ...(first?.localName === 'p' ? [...first.childNodes, ...rest] : first ? [first, ...rest] : [])));
+      }
+      out.push(list);
+    } else {
+      const words = [line.trim()];
+      for (i++; i < lines.length && lines[i].trim() && !starts(i); i++) words.push(lines[i].trim());
+      out.push(el('p', {}, ...inline(words.join('\n'))));
+    }
+  }
+  return out;
+}
+
+// the numbered ideas in a reply, by number; an idea runs until the next number or a blank line
+function ideas(reply) {
+  const found = {};
+  let current = null;
+  for (const line of reply.replaceAll('**', '').split('\n')) {
+    const start = /^[\s#>*\[-]*(?:idea\s*)?(\d{1,2})\s*(?:[\]).:]|\s[—–-])\s+(\S.*)$/i.exec(line);
+    if (start) { current = start[1]; found[current] = start[2].trim(); }
+    else if (!line.trim()) current = null;
+    else if (current) found[current] += ' ' + line.trim();
+  }
+  return found;
+}
+
+// "2", "1 3", "1, 2 y 4": a message of numbers alone asks for those ideas
+function picks(text) {
+  const only = /^\s*\d{1,2}(?:(?:\s*(?:,|&|\+|\by\b|\band\b)\s*|\s+)\d{1,2})*\s*[.!]?\s*$/i;
+  return only.test(text) ? [...new Set(text.match(/\d+/g))] : [];
+}
+
+const log = $('log'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+let chatShown = true; // false while folded away under the notch
+// the 24-hour cycle the browser's chats follow too: it turns at 00:00 UTC
+const today = () => Math.floor(Date.now() / 864e5);
+
+function frameChat() {
+  const any = talk.length > 0, notch = $('notch'), says = chatShown ? 'Hide chat' : 'Show chat';
+  $('composer').classList.toggle('chatted', any);
+  $('composer').classList.toggle('talking', any && chatShown);
+  $('chat').classList.toggle('closed', !any || !chatShown);
+  notch.hidden = !any;
+  notch.setAttribute('aria-expanded', String(chatShown));
+  notch.setAttribute('aria-label', says);
+  notch.title = says;
+  const writing = talk.find((m) => m.job);
+  log.setAttribute('aria-busy', String(!!writing));
+  showSend(writing);
+  placeFlush();
+}
+$('notch').onclick = () => { chatShown = !chatShown; frameChat(); log.scrollTop = log.scrollHeight; };
+
+// the wheel over the rest of the bar scrolls the chat too, never the cards behind it
+for (const part of [$('notch'), $('refs'), document.querySelector('.bar')]) {
+  part.addEventListener('wheel', (e) => {
+    const box = $('prompt');
+    if (!talk.length || !chatShown || e.ctrlKey || (e.target === box && box.scrollHeight > box.clientHeight)) return;
+    e.preventDefault();
+    log.scrollTop += e.deltaY;
+  }, { passive: false });
+}
+
+function showSend(writing) {
+  const go = $('go');
+  go.classList.toggle('writing', !!writing);
+  if (writing) go.disabled = !!writing.stopping;
+  else go.disabled = uploading > 0;
+  go.setAttribute('aria-label', writing ? 'Stop the reply' : 'Send message');
+  go.title = writing ? 'Stop the reply' : 'Send (Enter). Shift+Enter adds a line.';
+}
+
+// brings one message's bubble up to date, staying at the end if that is where the reader was
+function paint(m) {
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  m.node.classList.toggle('err', !!m.error);
+  m.node.classList.toggle('waiting', !!m.job && !m.text);
+  if (m.mine || m.error) m.body.textContent = m.text;
+  else m.body.replaceChildren(...markdown(m.text));
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+
+function addLine(m) {
+  if (!talk.length) talkDay = today();
+  m.body = el('div', { className: m.mine ? '' : 'md' });
+  m.node = el('div', { className: `msg${m.mine ? ' mine' : ''}` }, ...(m.files?.length ? [sources(m.files)] : []), m.body);
+  if (m.job) {
+    const dots = el('span', { className: 'dots', role: 'img', ariaLabel: 'Writing a reply' }, el('i'), el('i'), el('i'));
+    m.node.append(dots);
+  }
+  talk.push(m);
+  log.append(m.node);
+  paint(m);
+  frameChat();
+  log.scrollTop = log.scrollHeight;
+}
+
+// the waiting bubble grows into the reply
+function transform(m, text) {
+  const box = m.node, from = box.getBoundingClientRect(), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  m.text = text;
+  paint(m);
+  if (calm.matches) return;
+  const to = box.getBoundingClientRect(), size = (r) => ({ width: `${r.width}px`, height: `${r.height}px` });
+  m.body.style.cssText = `display:block; width:${to.width - 24}px`; // the words keep their final lines while the bubble grows
+  box.style.overflow = 'hidden';
+  m.body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, delay: 120, fill: 'backwards' });
+  const grow = box.animate([size(from), size(to)], { duration: 350, easing: 'cubic-bezier(.25,.8,.25,1)' });
+  const follow = () => {
+    if (atEnd) log.scrollTop = log.scrollHeight;
+    if (grow.playState === 'running') requestAnimationFrame(follow);
+  };
+  follow();
+  grow.onfinish = () => { m.body.style.cssText = ''; box.style.overflow = ''; if (atEnd) log.scrollTop = log.scrollHeight; };
+}
+
+function stopReply(m) {
+  m.stopping = true; frameChat();
+  call('/api/cancel', { job: m.job }).catch(() => { m.stopping = false; frameChat(); });
+}
+
+// empties the chat: the Flush button, and the start of a new day
+function clearChat() {
+  for (const m of talk) if (m.job) stopReply(m);
+  const old = [...log.children];
+  talk = []; session = null; chatShown = true; frameChat();
+  setTimeout(() => old.forEach((line) => line.remove()), calm.matches ? 0 : 350); // after it has folded away
+}
+function expireChat() {
+  if (talk.length && talkDay !== today() && !talk.some((m) => m.job)) clearChat();
+}
+// yesterday's chat in Codex is archived when the app starts and when the day turns (the browser's are, on their next job)
+let tidied;
+function tidyChats() {
+  if (!app || tidied === today()) return;
+  tidied = today();
+  app.core.invoke('codex_flush', { staleOnly: true }).catch(() => {}); // its next message tries again
+}
+tidyChats();
+setInterval(() => { expireChat(); tidyChats(); }, 30000);
+
+function makeIdeas(text, chosen, source) {
+  const found = ideas(source.said), missing = chosen.filter((n) => !found[n]);
+  if (missing.length) return renderRefs(`There is no idea ${missing.join(', ')} in the last list.`);
+  const pictures = refs.length ? [...refs] : source.pictures; // newly attached ones win
+  chatShown = true;
+  addLine({ mine: true, text, local: true });
+  addLine({ text: `Making idea ${chosen.join(', ')}. See the grid.`, local: true });
+  $('prompt').value = ''; refs = []; renderRefs();
+  for (const n of chosen) addJob(found[n], { prompt: found[n], refs: pictures });
+  scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// a picture that came back as the reply itself goes on the grid like any other
+function addDrawn(reply, item) {
+  const t = makeTile(item.label, item.refs);
+  show(t, item);
+  glide(() => grid.prepend(t.root));
+  transform(reply, 'Made your image. See the grid.');
+  scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function sendChat(text) {
+  expireChat();
+  const chosen = picks(text), source = talk.findLast((m) => !m.error && !m.job && m.said && Object.keys(ideas(m.said)).length);
+  if (chosen.length && source) return makeIdeas(text, chosen, source);
+  if (talk.some((m) => m.job)) return renderRefs('Wait for the reply, or press Stop.');
+  const history = talk.filter((m) => !m.local && !m.error).slice(-8); // `said` is a reply as ChatGPT wrote it
+  // pictures sent now replace the earlier ones; a message without any keeps talking about them
+  const pictures = refs.length ? [...refs] : talk.findLast((m) => m.pictures)?.pictures ?? [];
+  const own = (prefs.chatInstructions || '').trim(), using = engine, attached = [...refs];
+  // An engine's chat is told everything once; after that only the new message goes. Another engine or other
+  // instructions need a chat that is told again; so do a flush and a new day, which clear `session`.
+  if (!session || session.engine !== using || session.own !== own) session = { id: crypto.randomUUID(), engine: using, own };
+  // the whole thing, instructions first, for a chat that does not hold this conversation yet
+  const prompt = [own ? `${own}\n(The lines above are how I want you to talk to me; never copy them into an IMAGE: line.)` : '', CHAT_GUIDE,
+    history.length ? 'Our conversation so far:\n' + history.map((m) => `${m.mine ? 'Me' : 'You'}: ${(m.said ?? m.text).slice(0, 4000)}`).join('\n') : '',
+    `My new message: ${text}`].filter(Boolean).join('\n\n');
+  const say = { key: session.id, message: text, attached };
+  chatShown = true;
+  addLine({ mine: true, text, files: attached });
+  const reply = { text: '', job: crypto.randomUUID(), pictures };
+  addLine(reply);
+  $('prompt').value = ''; refs = []; renderRefs();
+  if (using === 'browser') browserWork++;
+  try {
+    const answer = await call('/api/chat', { prompt, label: text, refs: pictures, job: reply.job, setup: setupFor(using), say });
+    delete reply.job;
+    if (answer.image) addDrawn(reply, answer.image); // ChatGPT drew it there and then
+    else {
+      reply.said = answer.text;
+      const { prompts, rest } = orders(reply.said), make = reply.stopping ? [] : prompts;
+      transform(reply, [rest, make.length ? `Making ${make.length === 1 ? 'your image' : `${make.length} images`}. See the grid.` : ''].filter(Boolean).join('\n\n') || 'Stopped.');
+      for (const p of make) addJob(p, { prompt: p, refs: pictures });
+      if (make.length) scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  } catch (e) {
+    delete reply.job;
+    reply.error = true;
+    transform(reply, reply.stopping ? 'Stopped.' : e.message);
+    if (engine === 'browser' && e.message.includes('Open ChatGPT')) signNote('ChatGPT needs your attention.');
+  }
+  frameChat();
+  if (using === 'browser') { browserWork--; closeUnusedBrowser(); }
+}
+
+if (app) { // the web version has no chat
+  $('prompt').placeholder = 'Message, or describe an image';
+  $('prompt').setAttribute('aria-label', 'Message');
+  showSend();
+}
+
+function send() {
+  if (uploading) return; // a picture is still attaching
+  if (app) {
+    const text = $('prompt').value.trim();
+    if (text) sendChat(text);
+    return;
+  }
+  const lines = $('prompt').value.split('\n').map((s) => s.trim()).filter(Boolean);
+  if (!lines.length) return;
+  const attached = [...refs];
+  for (const p of lines) addJob(p, { prompt: p, refs: attached });
+  $('prompt').value = ''; // so a second Enter cannot spend images on the same prompt
+  refs = []; renderRefs(); // the pictures went with it; each card keeps its own copy of the list
+  scrollTo({ top: 0, behavior: 'smooth' }); // new cards appear at the top
+}
+// while a reply is being written the button stops it; Enter never does, so typing ahead cannot cut a reply off
+$('go').onclick = () => {
+  const writing = talk.find((m) => m.job);
+  if (writing) stopReply(writing);
+  else send();
+};
+$('prompt').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+
+(app ? app.core.invoke('history') : fetch('/api/history').then((r) => r.json())).then((items) => {
+  for (const item of items.reverse()) {
+    const t = makeTile(item.label || (item.prompt ? `${item.edit ? 'Edit: ' : ''}${item.prompt}` : ''), cardPictures(item.prompt, item.refs));
+    t.meta.title += ` (${new Date(item.at).toLocaleString()})`;
+    show(t, item);
+    grid.append(t.root); // newest first, below anything generated just now
+  }
+}).catch(() => renderRefs('Could not load your past images. Close and reopen the app.'));
+</script>
+<script src="tools.js"></script>
+<script src="settings.js"></script>
+</body>
+</html>

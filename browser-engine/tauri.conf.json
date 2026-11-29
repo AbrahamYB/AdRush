@@ -1,0 +1,11 @@
+{
+  "productName": "AdRush Browser",
+  "version": "0.1.0",
+  "identifier": "local.cef-test",
+  "build": { "frontendDist": "ui" },
+  "app": {
+    "windows": [],
+    "security": { "csp": "default-src 'self'" }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.ico"] }
+}

@@ -1,0 +1,16 @@
+[package]
+name = "image-grid-browser"
+version = "0.1.0"
+edition = "2021"
+
+# The app's built-in Chromium (CEF), a separate program so it only uses memory while the Browser engine is in use.
+[build-dependencies]
+tauri-build = "=3.0.0-alpha.4"
+
+[dependencies]
+tauri = { version = "=3.0.0-alpha.6", features = ["custom-protocol"] }
+tauri-runtime-cef = "=3.0.0-alpha.7"
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus", "Win32_System_Threading"] }

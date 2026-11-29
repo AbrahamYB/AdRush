@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+  <!-- AdRush icon, "halftone slice". icon.ico here and in browser-engine/icons is rendered from this file. -->
+  <defs>
+    <clipPath id="tile"><rect width="256" height="256" rx="56"/></clipPath>
+    <path id="shapeA" fill-rule="evenodd" d="M107.0 200.0Q94 200 98.9 188.0L148.0 66.8Q154 52 170.0 52.0L180.0 52.0Q196 52 197.7 67.9L210.6 187.1Q212 200 199.0 200.0L186.0 200.0Q174 200 172.8 188.1L171.7 177.0Q171 170 164.0 170.0L145.0 170.0Q138 170 135.2 176.4L129.8 189.0Q125 200 113.0 200.0ZM148.9 136.3Q147 142 153.0 142.0L165.0 142.0Q171 142 170.5 136.0L168.4 108.0Q168 103 164.4 103.0L163.6 103.0Q160 103 158.4 107.7Z"/>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="3.6" fill="#fff"/></pattern>
+    <linearGradient id="fadeg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#fff"/><stop offset="0.75" stop-color="#000"/></linearGradient>
+    <mask id="fade"><rect width="256" height="256" fill="url(#fadeg)"/></mask>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="256" height="256" fill="#6d3cc9"/>
+    <rect width="256" height="256" fill="url(#dots)" mask="url(#fade)" opacity="0.4"/>
+    <use href="#shapeA" x="10" y="2" fill="#fff"/>
+    <path d="M64.5 86H130.5M30.5 116H118.4M48.2 146H106.2M30.5 176H94.0" stroke="#fff" stroke-width="17" stroke-linecap="round"/>
+  </g>
+</svg>
