@@ -26,6 +26,11 @@ menu. `./package-linux.sh --appimage` makes a single `AdRush.AppImage` instead (
 needs). Pictures are saved in the folder's `out`, or in `~/.local/share/adrush/out` for the AppImage; sign-ins are kept under `~/.local/share`. On Linux a sleeping browser
 engine does not hand its memory back, as it does on Windows.
 
+## Builds without a PC of your own
+
+The workflow in `.github/workflows/builds.yml` builds the Windows release folder and the Linux AppImage on GitHub.
+Run it from the Actions tab; each result is kept for 7 days as a download there.
+
 ## Run a Windows release
 
 1. Download the zip from the Releases page and unpack it into a folder you can write to.
