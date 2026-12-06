@@ -35,22 +35,32 @@ let live = null, hover = null, popup = null, menu = null, sendButton = null, und
 
 // ---------- what gets sent ----------
 
+// What each marking tool tells the AI about its markings. Settings > Instructions can replace any of these with the
+// user's own words; an empty box means the wording here.
+const TOOL_WORDS = {
+  markup: 'The markings only show where and what to change, so none of them may appear in the result.',
+  comment: 'Each numbered pin on the copy picks out a thing in the picture, not just the point it touches. A pin on part of a group, set or serving means all of it: every item in that container, tray or pile, including pieces that look different from the one under the pin. A pin on anything else means that whole object, person or area, with every matching piece grouped with it. Apply each change to all of it, unless the words ask for just one piece or something smaller.',
+  erase: 'Remove everything under the see-through coloured highlight on the copy and fill that area with matching background. No highlight in the result. Change nothing else.',
+};
+const MAX_TOOL_WORDS = 1000;
+const toolWords = (tool) => (prefs[`tool-${tool}`] || '').trim().slice(0, MAX_TOOL_WORDS) || TOOL_WORDS[tool];
+
 // shortcut: the marked copy is guidance only, so ChatGPT can change a little more than the marked spot.
 function instruction() {
   const texts = marks.filter((m) => m.type === 'text').map((m) => `"${m.text}"`);
   const pins = marks.filter((m) => m.type === 'pin');
   const percent = (value, of) => Math.round((value / of) * 100);
   if (mode === 'markup') {
-    return [`${GUIDE}The markings only show where and what to change, so none of them may appear in the result.`,
+    return [`${GUIDE}${toolWords('markup')}`,
       note || 'Do what the markings ask for.', texts.length ? `Notes written in the markings: ${texts.join(', ')}.` : '',
       'Change nothing else.'].filter(Boolean).join(' ');
   }
   if (mode === 'comment') {
     const list = pins.map((p, i) => `${i + 1}) ${p.text} (pin ${percent(p.at[0], layer.width)}% from the left, ${percent(p.at[1], layer.height)}% from the top).`);
     // a pin is one point, so say it stands for the whole thing under it, or only that point gets changed
-    return `${GUIDE}Each numbered pin on the copy picks out a thing in the picture, not just the point it touches. A pin on part of a group, set or serving means all of it: every item in that container, tray or pile, including pieces that look different from the one under the pin. A pin on anything else means that whole object, person or area, with every matching piece grouped with it. Apply each change to all of it, unless the words ask for just one piece or something smaller. Make these changes: ${list.join(' ')} No pins in the result. Keep the rest of the picture as it is.`;
+    return `${GUIDE}${toolWords('comment')} Make these changes: ${list.join(' ')} No pins in the result. Keep the rest of the picture as it is.`;
   }
-  if (mode === 'erase') return `${GUIDE}Remove everything under the see-through coloured highlight on the copy and fill that area with matching background. No highlight in the result. Change nothing else.`;
+  if (mode === 'erase') return `${GUIDE}${toolWords('erase')}`;
   if (mode === 'removebg') return 'Remove the background completely so only the main subject remains, on a transparent background. Keep the subject exactly as it is.';
   return `Recreate this picture in a ${ratio} aspect ratio. Extend the scene naturally to fill the new shape. Do not stretch, squash or crop the subject.`;
 }

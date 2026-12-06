@@ -157,6 +157,7 @@ if (app) {
 
   for (const box of panel.querySelectorAll('textarea[data-pref]')) {
     box.value = prefs[box.dataset.pref] || '';
+    if (box.dataset.tool) box.placeholder = TOOL_WORDS[box.dataset.tool]; // the wording used while the box is empty
     box.oninput = () => savePref(box.dataset.pref, box.value);
   }
 

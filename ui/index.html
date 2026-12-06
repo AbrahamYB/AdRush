@@ -285,6 +285,7 @@
   #settings .seg button { min-width:0; padding:0 10.4px; border:1px solid transparent; background:transparent; }
   #settings .seg button[aria-pressed=true] { border-color:rgba(255,255,255,.22); background:rgba(255,255,255,.17); }
   .item.tall { display:block; }
+  #settings .item textarea.wording { height:clamp(72px, 14vh, 110px); }
   #settings .item textarea { display:block; width:100%; height:clamp(90px, 22vh, 180px); min-height:57.2px; max-height:340px; margin-top:6.5px; padding:5.2px 11.7px; resize:vertical; }
   /* a very narrow window puts the pages above their contents, and the whole of it scrolls */
   @media (max-width:560px) {
@@ -393,6 +394,18 @@
         <div class="item tall">
           <div class="about"><h4>Chat</h4><p>Goes at the start of each new chat. API repeats it, as it keeps no chats.</p></div>
           <textarea data-pref="chatInstructions" aria-label="Instructions for chat" maxlength="4000" placeholder="e.g. short answers, three ideas at a time"></textarea>
+        </div>
+        <div class="item tall">
+          <div class="about"><h4>Markup tool</h4><p>Tells the AI what the markings on a picture mean. Leave empty for the built-in wording shown here.</p></div>
+          <textarea class="wording" data-pref="tool-markup" data-tool="markup" aria-label="Wording for the Markup tool" maxlength="1000"></textarea>
+        </div>
+        <div class="item tall">
+          <div class="about"><h4>Comment tool</h4><p>Tells the AI what a numbered pin stands for. Your changes are added after it. Leave empty for the built-in wording.</p></div>
+          <textarea class="wording" data-pref="tool-comment" data-tool="comment" aria-label="Wording for the Comment tool" maxlength="1000"></textarea>
+        </div>
+        <div class="item tall">
+          <div class="about"><h4>Erase tool</h4><p>Tells the AI what to do with the highlighted area. Leave empty for the built-in wording.</p></div>
+          <textarea class="wording" data-pref="tool-erase" data-tool="erase" aria-label="Wording for the Erase tool" maxlength="1000"></textarea>
         </div>
       </section>
     </div>
