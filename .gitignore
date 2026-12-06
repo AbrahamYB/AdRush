@@ -5,6 +5,7 @@
 
 !/.gitignore
 !/README.md
+!/.github/workflows/windows.yml
 !/package-linux.sh
 !/server.mjs
 !/chatgpt.mjs

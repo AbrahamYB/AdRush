@@ -1,0 +1,103 @@
+# Builds the Windows release folder on a GitHub Windows machine, so no Windows PC is needed.
+name: Windows build
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-build]
+permissions:
+  contents: read
+env:
+  CEF_PATH: ${{ github.workspace }}\.cef
+  CARGO_PROFILE_RELEASE_STRIP: symbols
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Codex and uBlock Origin Lite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function fetch($url, $file, $sha) {
+            Invoke-WebRequest $url -OutFile $file
+            if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $sha) { throw "Checksum mismatch for $file" }
+          }
+          $codex = 'https://github.com/openai/codex/releases/download/rust-v0.174.0'
+          New-Item -ItemType Directory dl, codex, browser-engine\ublock | Out-Null
+          fetch "$codex/codex-x86_64-pc-windows-msvc.exe.tar.gz" dl\codex.tar.gz be31880752bd4c4936beb41cd803794f664a608e4f6e0a20a696e5c75dbb7ebc
+          fetch "$codex/codex-code-mode-host-x86_64-pc-windows-msvc.exe.tar.gz" dl\host.tar.gz b6cee815de047a422ad0f1e1b467a5a295bd5bd92fce898cbad2ae19dea98e7f
+          fetch 'https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1204.2038/uBOLite_2026.1204.2038.chromium.zip' dl\ubol.zip d50802f5ebbcd4b3a7d346f1e062e000db2bcf0557d9a314594383419d6038d4
+          tar -xzf dl\codex.tar.gz -C dl
+          tar -xzf dl\host.tar.gz -C dl
+          Move-Item dl\codex-x86_64-pc-windows-msvc.exe codex\codex.exe
+          Move-Item dl\codex-code-mode-host-x86_64-pc-windows-msvc.exe codex\codex-code-mode-host.exe
+          Expand-Archive dl\ubol.zip browser-engine\ublock
+
+      - name: Build the app
+        shell: pwsh
+        working-directory: src-tauri
+        run: |
+          cargo build --release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Build the browser engine
+        shell: pwsh
+        working-directory: browser-engine
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          cargo build --release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Put the release folder together
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cef = (Get-ChildItem $env:CEF_PATH -Recurse -Filter libcef.dll | Select-Object -First 1).DirectoryName
+          $files = 'chrome_100_percent.pak', 'chrome_200_percent.pak', 'chrome_elf.dll', 'd3dcompiler_47.dll', 'dxcompiler.dll',
+            'dxil.dll', 'icudtl.dat', 'libcef.dll', 'resources.pak', 'v8_context_snapshot.bin', 'vk_swiftshader.dll',
+            'vk_swiftshader_icd.json', 'vulkan-1.dll', 'CREDITS.html'
+          function chromium($to) {
+            foreach ($file in $files) { Copy-Item "$cef\$file" $to -Force }
+            Copy-Item "$cef\locales" $to -Recurse -Force
+          }
+          chromium browser-engine\target\release
+          New-Item -ItemType Directory dist\codex, dist\browser-engine | Out-Null
+          Copy-Item src-tauri\target\release\adrush.exe dist\AdRush.exe
+          Copy-Item README.md dist
+          Copy-Item codex\codex.exe, codex\codex-code-mode-host.exe dist\codex
+          Copy-Item browser-engine\target\release\adrush-browser.exe dist\browser-engine
+          chromium dist\browser-engine
+          Copy-Item browser-engine\ublock dist\browser-engine -Recurse
+          Remove-Item dist\browser-engine\ublock\_metadata -Recurse -Force -ErrorAction SilentlyContinue
+
+      # no ChatGPT or OpenAI requests: the one test that calls OpenAI is skipped, and the browser only opens a blank page
+      - name: Tests
+        shell: pwsh
+        working-directory: src-tauri
+        run: |
+          cargo test --release -- --include-ignored --skip real_curl --skip built_in_browser
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Built-in browser test
+        id: browser
+        continue-on-error: true
+        shell: pwsh
+        working-directory: src-tauri
+        run: |
+          cargo test --release built_in_browser -- --ignored
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Report the browser test
+        if: steps.browser.outcome == 'failure'
+        shell: pwsh
+        run: echo "::warning::The built-in browser test failed on this machine."
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AdRush-windows-x64
+          path: dist
+          retention-days: 7
+          if-no-files-found: error
