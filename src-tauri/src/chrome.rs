@@ -25,8 +25,8 @@ const POPUPS: &str = "[...document.querySelectorAll('[role=dialog],[role=alert]'
 // the new-chat page leaves a hidden message box behind whose Stop button never clears, so only visible ones count
 const STATE: &str = r#"(() => {
   const last = [...document.querySelectorAll('main [data-response-body]')].at(-1);
-  const r = last && !last.dataset.gridOld ? last : null;
-  const i = r && [...r.querySelectorAll('img[alt^="Generated image"]')].filter((i) => !window.__gridOld?.has(i.src)).at(-1);
+  const r = last && !last.dataset.adrushOld ? last : null;
+  const i = r && [...r.querySelectorAll('img[alt^="Generated image"]')].filter((i) => !window.__adrushOld?.has(i.src)).at(-1);
   const stop = [...document.querySelectorAll('form button[aria-label=Stop]')].some((b) => b.getBoundingClientRect().width > 0);
   return { busy: stop || !!(i && !i.complete), image: i && i.naturalWidth ? i.src : '', text: r ? r.innerText.trim().slice(0, 300) : '' };
 })()"#;
@@ -34,9 +34,9 @@ const STATE: &str = r#"(() => {
 // Nobody sees a job's page, so while it waits the page is not drawn and its animations end at once. Everything stays
 // in place for the app to read, and animations still report that they finished. Never used on the visible window.
 const QUIET: &str = r#"(() => {
-  if (document.getElementById('grid-quiet')) return;
+  if (document.getElementById('adrush-quiet')) return;
   const style = document.createElement('style');
-  style.id = 'grid-quiet';
+  style.id = 'adrush-quiet';
   style.textContent = 'body{opacity:0!important;transition:none!important}*,*::before,*::after{animation-duration:1ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:1ms!important;transition-delay:0s!important}';
   document.head.append(style);
 })()"#;
@@ -45,8 +45,8 @@ const QUIET: &str = r#"(() => {
 // show the same formatting
 const ANSWER: &str = r#"(() => {
   const last = [...document.querySelectorAll('main [data-response-body]')].at(-1);
-  const r = last && !last.dataset.gridOld ? last : null;
-  const i = r && [...r.querySelectorAll('img[alt^="Generated image"]')].filter((i) => !window.__gridOld?.has(i.src)).at(-1);
+  const r = last && !last.dataset.adrushOld ? last : null;
+  const i = r && [...r.querySelectorAll('img[alt^="Generated image"]')].filter((i) => !window.__adrushOld?.has(i.src)).at(-1);
   const stop = [...document.querySelectorAll('form button[aria-label=Stop]')].some((b) => b.getBoundingClientRect().width > 0);
   const inside = (node) => [...node.childNodes].map(md).join('');
   const around = (mark, text) => text.trim() ? text.replace(/^(\s*)([\s\S]*?)(\s*)$/, (all, a, words, b) => a + mark + words + mark + b) : text;
@@ -86,8 +86,8 @@ const REPLY: Duration = Duration::from_secs(300); // longest wait for a chat rep
 
 // run just before Send: everything already in the chat belongs to earlier jobs
 const MARK: &str = r#"(() => {
-  window.__gridOld = new Set([...document.querySelectorAll('main img[alt^="Generated image"]')].map((i) => i.src));
-  document.querySelectorAll('main [data-response-body]').forEach((r) => { r.dataset.gridOld = '1'; });
+  window.__adrushOld = new Set([...document.querySelectorAll('main img[alt^="Generated image"]')].map((i) => i.src));
+  document.querySelectorAll('main [data-response-body]').forEach((r) => { r.dataset.adrushOld = '1'; });
 })()"#;
 const REPLIES: &str = "document.querySelectorAll('main [data-response-body]').length";
 const HOME: &str = "https://chatgpt.com/";
@@ -766,7 +766,7 @@ mod tests {
         assert_eq!(tab.js("2 + 2").unwrap(), json!(4), "a trimmed page keeps working");
         tab.js(QUIET).unwrap();
         tab.js(QUIET).unwrap();
-        let quiet = "getComputedStyle(document.body).opacity + document.querySelectorAll('#grid-quiet').length";
+        let quiet = "getComputedStyle(document.body).opacity + document.querySelectorAll('#adrush-quiet').length";
         assert_eq!(tab.js(quiet).unwrap(), json!("01"), "not drawn, and added only once");
         // a kept tab sleeps with the browser and wakes where it was left
         keep(0, tab);
@@ -808,7 +808,7 @@ mod tests {
 
     #[test]
     fn only_one_chat_holds_the_conversation() {
-        let file = std::env::temp_dir().join(format!("image-grid-talk-{}.json", std::process::id()));
+        let file = std::env::temp_dir().join(format!("adrush-talk-{}.json", std::process::id()));
         std::fs::write(&file, format!(r#"[{{"link":"{HOME}c/old","since":7}},{{"link":"{HOME}c/new","since":7,"talk":"a"}}]"#)).unwrap();
         assert_eq!(read_chats(&file)[0].as_ref().unwrap().talk, None, "a file from before still reads");
         set_talk(&file, 0, "b");
@@ -824,7 +824,7 @@ mod tests {
         for bad in ["https://chatgpt.com/", "https://chatgpt.com/c/", "https://evil.test/c/ab", "https://chatgpt.com/c/a/../b"] {
             assert_eq!(chat_link(bad), None, "{bad}");
         }
-        let file = std::env::temp_dir().join(format!("image-grid-chats-{}.json", std::process::id()));
+        let file = std::env::temp_dir().join(format!("adrush-chats-{}.json", std::process::id()));
         let chat = Chat { link: link.to_string(), since: 7, talk: None };
         set_chat(&file, 1, Some(chat.clone()));
         assert_eq!(read_chats(&file), [None, Some(chat)]);
@@ -833,7 +833,7 @@ mod tests {
 
     #[test]
     fn archives_old_chats_only_and_survives_failures() {
-        let file = std::env::temp_dir().join(format!("image-grid-tidy-{}.json", std::process::id()));
+        let file = std::env::temp_dir().join(format!("adrush-tidy-{}.json", std::process::id()));
         let chat = |id: &str, since| Chat { link: format!("{HOME}c/{id}"), since, talk: None };
         let slots = [Slot(0), Slot(1)];
         let works = |_: &str| Ok(());
@@ -858,7 +858,7 @@ mod tests {
 
     #[test]
     fn spots_a_picture_saved_before() {
-        let folder = std::env::temp_dir().join(format!("image-grid-old-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("adrush-old-{}", std::process::id()));
         std::fs::create_dir_all(folder.join("removed")).unwrap();
         std::fs::write(folder.join("removed").join("a.png"), b"old").unwrap();
         assert!(already_saved(&folder, b"old"));

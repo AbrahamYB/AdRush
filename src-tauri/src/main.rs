@@ -42,12 +42,35 @@ fn program_name(name: &str) -> String {
     format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }
 
-/// The user's own folder for AdRush's sign-ins and chat links: under LOCALAPPDATA on Windows, and the XDG data
-/// folder (~/.local/share) elsewhere.
-fn data_dir() -> PathBuf {
+/// Where this user's app data lives: LOCALAPPDATA on Windows, and the XDG data folder (~/.local/share) elsewhere.
+fn data_base() -> PathBuf {
     let set = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
     let base = set("LOCALAPPDATA").or_else(|| set("XDG_DATA_HOME")).or_else(|| set("HOME").map(|home| home.join(".local/share")));
-    base.unwrap_or_else(std::env::temp_dir).join("image-grid")
+    base.unwrap_or_else(std::env::temp_dir)
+}
+
+/// The folder for AdRush's sign-ins and chat links.
+fn data_dir() -> PathBuf {
+    data_base().join("adrush")
+}
+
+/// Moves a folder kept under the app's earlier name, so sign-ins, chats and settings carry over. A folder under the new
+/// name is only replaced if it is empty.
+// shortcut: if the old folder is in use (an older copy still open) it stays put, and the new one starts empty.
+fn adopt(base: &Path, old: &str, new: &str) {
+    let (from, to) = (base.join(old), base.join(new));
+    if from.is_dir() {
+        let _ = fs::remove_dir(&to); // removes it only if there is nothing in it
+        if !to.exists() {
+            let _ = fs::rename(from, to);
+        }
+    }
+}
+
+/// The data folder and the window's saved settings, from when the app was called Image Grid.
+fn adopt_old_names(base: &Path) {
+    adopt(base, "image-grid", "adrush");
+    adopt(base, "local.imagegrid", "local.adrush");
 }
 
 /// Where pictures go: the `out` folder in the app's own folder, or in the user's data folder when the app runs from an
@@ -383,6 +406,7 @@ fn discard(file: String) -> Result<(), JobError> {
 }
 
 fn main() {
+    adopt_old_names(&data_base()); // before anything opens the folders
     tauri::Builder::default()
         // a second copy would type into ChatGPT at the same time
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -438,6 +462,21 @@ mod tests {
     }
 
     #[test]
+    fn folders_under_the_old_name_carry_over_once() {
+        let base = std::env::temp_dir().join(format!("adrush-adopt-{}", std::process::id()));
+        fs::create_dir_all(base.join("image-grid")).unwrap();
+        fs::create_dir_all(base.join("adrush")).unwrap(); // an empty one does not get in the way
+        fs::write(base.join("image-grid").join("chats.json"), "kept").unwrap();
+        adopt_old_names(&base);
+        assert_eq!(fs::read_to_string(base.join("adrush").join("chats.json")).unwrap(), "kept");
+        assert!(!base.join("image-grid").exists());
+        fs::create_dir_all(base.join("image-grid")).unwrap();
+        adopt_old_names(&base);
+        assert!(base.join("image-grid").exists() && base.join("adrush").join("chats.json").is_file(), "nothing is replaced");
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn only_saved_images_are_reachable() {
         for bad in ["../server.mjs", "..\\server.mjs", "C:x.png", "a/b.png", "missing.png", "x.png.json"] {
             assert!(saved(bad).is_none(), "{bad}");
@@ -459,7 +498,7 @@ mod tests {
 
     #[test]
     fn unsent_attachments_are_forgotten() {
-        let dir = std::env::temp_dir().join(format!("image-grid-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("adrush-test-{}", std::process::id()));
         let (attachments, removed) = (dir.join("attachments"), dir.join("removed"));
         fs::create_dir_all(&attachments).unwrap();
         fs::create_dir_all(&removed).unwrap();

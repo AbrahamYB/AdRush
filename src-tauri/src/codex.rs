@@ -111,7 +111,7 @@ impl Session {
             }
         });
         let mut session = Session { child, input, output, early: VecDeque::new(), next: 0 };
-        session.call("initialize", json!({ "clientInfo": { "name": "image-grid", "title": "AdRush", "version": env!("CARGO_PKG_VERSION") } }))?;
+        session.call("initialize", json!({ "clientInfo": { "name": "adrush", "title": "AdRush", "version": env!("CARGO_PKG_VERSION") } }))?;
         session.send(json!({ "method": "initialized" }))?;
         Ok(session)
     }
@@ -494,7 +494,7 @@ mod tests {
     #[test]
     #[ignore]
     fn real_helper_answers_and_quits() {
-        let folder = std::env::temp_dir().join(format!("image-grid-codex-test-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("adrush-codex-test-{}", std::process::id()));
         let mut codex = Session::start(&folder, &["image_generation"]).unwrap();
         assert!(!codex.signed_in().unwrap());
         let rules = json!({ "cwd": folder.join("work"), "sandbox": "read-only", "approvalPolicy": "never", "ephemeral": true, "developerInstructions": RULES });
@@ -569,7 +569,7 @@ mod tests {
     #[ignore]
     fn a_chat_stays_one_conversation_until_flushed_or_a_new_day() {
         use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-        let folder = std::env::temp_dir().join(format!("image-grid-codex-chat-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("adrush-codex-chat-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let _ = std::fs::copy(home().join("models_cache.json"), folder.join("models_cache.json")); // model names only
         let part = |v: Value| URL_SAFE_NO_PAD.encode(v.to_string());

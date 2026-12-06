@@ -1,4 +1,4 @@
-// Local image grid: sends prompts to ChatGPT through Chrome, saves every result to ./out
+// AdRush, the web version: sends prompts to ChatGPT through Chrome, saves every result to ./out
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';

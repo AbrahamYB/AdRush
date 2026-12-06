@@ -1,7 +1,7 @@
 {
   "productName": "AdRush Browser",
   "version": "1.0.0",
-  "identifier": "local.cef-test",
+  "identifier": "local.adrush-browser",
   "build": { "frontendDist": "ui" },
   "app": {
     "windows": [],

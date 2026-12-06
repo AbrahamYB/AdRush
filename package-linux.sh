@@ -2,7 +2,7 @@
 # Builds AdRush and puts everything it needs into one app folder, with an entry in the app menu.
 # Usage: ./package-linux.sh [folder]   (default: ~/Applications/AdRush)
 #        ./package-linux.sh --appimage [file]   (default: ~/Applications/AdRush.AppImage)
-# An AppImage is one file; it keeps pictures in ~/.local/share/image-grid/out. It needs appimagetool and the AppImage
+# An AppImage is one file; it keeps pictures in ~/.local/share/adrush/out. It needs appimagetool and the AppImage
 # runtime (APPIMAGETOOL and APPIMAGE_RUNTIME, default ~/.local/share/appimage/), and uses the system's webkit2gtk-4.1.
 # Run it again to update; pictures in the folder's out/ are left alone.
 # Needs codex/codex and codex/codex-code-mode-host; browser-engine/ublock is optional.
@@ -44,9 +44,9 @@ chromium() {
 chromium "$src/browser-engine/target/release"
 
 mkdir -p "$app/codex" "$app/browser-engine"
-install -m755 "$src/src-tauri/target/release/image-grid" "$app/AdRush"
+install -m755 "$src/src-tauri/target/release/adrush" "$app/AdRush"
 install -m755 "$src/codex/codex" "$src/codex/codex-code-mode-host" "$app/codex/"
-install -m755 "$src/browser-engine/target/release/image-grid-browser" "$app/browser-engine/"
+install -m755 "$src/browser-engine/target/release/adrush-browser" "$app/browser-engine/"
 chromium "$app/browser-engine"
 rm -rf "$app/browser-engine/ublock"
 if [ -f "$src/browser-engine/ublock/manifest.json" ]; then

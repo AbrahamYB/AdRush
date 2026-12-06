@@ -1,5 +1,5 @@
 [package]
-name = "image-grid-browser"
+name = "adrush-browser"
 version = "1.0.0"
 edition = "2021"
 

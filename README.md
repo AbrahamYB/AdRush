@@ -23,7 +23,7 @@ uBlock Origin Lite into `browser-engine/ublock`, then run:
 
 That builds one app folder, `~/Applications/AdRush`, with Codex, Chromium and uBlock inside, and adds AdRush to the app
 menu. `./package-linux.sh --appimage` makes a single `AdRush.AppImage` instead (see the top of the script for what it
-needs). Pictures are saved in the folder's `out`, or in `~/.local/share/image-grid/out` for the AppImage; sign-ins are kept under `~/.local/share`. On Linux a sleeping browser
+needs). Pictures are saved in the folder's `out`, or in `~/.local/share/adrush/out` for the AppImage; sign-ins are kept under `~/.local/share`. On Linux a sleeping browser
 engine does not hand its memory back, as it does on Windows.
 
 ## Run a Windows release

@@ -37,14 +37,14 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn exe() -> PathBuf {
     let folder = crate::root().join("browser-engine");
-    let name = crate::program_name("image-grid-browser");
+    let name = crate::program_name("adrush-browser");
     let shipped = folder.join(&name); // a release; a source build leaves it under target
     if shipped.is_file() { shipped } else { folder.join("target/release").join(name) }
 }
 
 /// One line the browser wrote: a reply (number and outcome), or None for anything else.
 fn reply(line: &str) -> Option<(u64, Reply)> {
-    let message: Value = serde_json::from_str(line.strip_prefix("@grid ")?).ok()?;
+    let message: Value = serde_json::from_str(line.strip_prefix("@adrush ")?).ok()?;
     let outcome = match message["error"].as_str() {
         Some(why) => Err(why.to_string()),
         None => Ok(message["ok"].clone()),
@@ -72,7 +72,7 @@ impl Engine {
         let listeners = waiting.clone();
         std::thread::spawn(move || {
             for line in BufReader::new(output).lines().map_while(Result::ok) {
-                if line.starts_with("@grid ") && line.contains("\"ready\"") {
+                if line.starts_with("@adrush ") && line.contains("\"ready\"") {
                     let _ = ready.send(());
                 } else if let Some((id, outcome)) = reply(&line) {
                     if let Some(sender) = lock(&listeners).as_mut().and_then(|w| w.remove(&id)) {
@@ -151,9 +151,9 @@ mod tests {
 
     #[test]
     fn reads_only_its_replies() {
-        assert_eq!(reply(r#"@grid {"id":3,"ok":{"tab":"tab-0"}}"#), Some((3, Ok(json!({ "tab": "tab-0" })))));
-        assert_eq!(reply(r#"@grid {"id":4,"error":"no"}"#), Some((4, Err("no".into()))));
-        for noise in ["[1126/log] something", r#"{"id":3,"ok":1}"#, r#"@grid {"ready":true}"#, "@grid junk"] {
+        assert_eq!(reply(r#"@adrush {"id":3,"ok":{"tab":"tab-0"}}"#), Some((3, Ok(json!({ "tab": "tab-0" })))));
+        assert_eq!(reply(r#"@adrush {"id":4,"error":"no"}"#), Some((4, Err("no".into()))));
+        for noise in ["[1126/log] something", r#"{"id":3,"ok":1}"#, r#"@adrush {"ready":true}"#, "@adrush junk"] {
             assert_eq!(reply(noise), None, "{noise}");
         }
     }

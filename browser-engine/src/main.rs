@@ -1,7 +1,6 @@
 // AdRush's built-in browser: its own Chromium (CEF) with hidden windows, driven by the app over stdin and stdout.
-// One JSON request per line in, one "@grid {...}" reply per line out. It ends when the app closes its input.
+// One JSON request per line in, one "@adrush {...}" reply per line out. It ends when the app closes its input.
 // There is no network debugging port. shortcut: CEF has no sandbox on Windows yet; turn it on when tauri-runtime-cef can.
-// shortcut: the sign-in folder keeps the test app's name (local.cef-test) so you stay signed in; don't run both at once.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde_json::{json, Value};
@@ -188,7 +187,7 @@ fn trim_memory() -> usize {
 
 fn say(message: Value) {
     let mut out = std::io::stdout().lock();
-    let _ = writeln!(out, "@grid {message}").and_then(|_| out.flush());
+    let _ = writeln!(out, "@adrush {message}").and_then(|_| out.flush());
 }
 
 /// Reads requests until the app closes the input (or is gone), then quits. Each request gets its own thread.
@@ -244,7 +243,29 @@ fn writable_copy(shipped: &Path, data: &Path) -> Option<PathBuf> {
 fn data_dir() -> Option<PathBuf> {
     let set = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
     let base = set("LOCALAPPDATA").or_else(|| set("XDG_DATA_HOME")).or_else(|| set("HOME").map(|home| home.join(".local/share")));
-    base.map(|base| base.join("image-grid"))
+    base.map(|base| base.join("adrush"))
+}
+
+/// Moves a folder kept under the app's earlier name, so sign-ins, chats and settings carry over. A folder under the new
+/// name is only replaced if it is empty.
+// shortcut: if the old folder is in use (an older copy still open) it stays put, and the new one starts empty.
+fn adopt(base: &Path, old: &str, new: &str) {
+    let (from, to) = (base.join(old), base.join(new));
+    if from.is_dir() {
+        let _ = fs::remove_dir(&to); // removes it only if there is nothing in it
+        if !to.exists() {
+            let _ = fs::rename(from, to);
+        }
+    }
+}
+
+/// Chromium keeps the ChatGPT sign-in in the user's cache folder (LOCALAPPDATA on Windows) under the app's identifier,
+/// which used to be that of a test app.
+fn adopt_old_profile() {
+    let set = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    if let Some(base) = set("LOCALAPPDATA").or_else(|| set("XDG_CACHE_HOME")).or_else(|| set("HOME").map(|home| home.join(".cache"))) {
+        adopt(&base, "local.cef-test", "local.adrush-browser");
+    }
 }
 
 /// Stays signed in between starts. The only extension allowed is the uBlock Origin Lite in the `ublock` folder beside
@@ -276,6 +297,7 @@ fn main() {
     for bad in ["https://chatgpt.com.evil.example/", "http://chatgpt.com/", "https://accounts.google.evil.com/", "file:///c:/"] {
         assert!(!allowed(&bad.parse().expect("address")), "{bad}");
     }
+    adopt_old_profile(); // before Chromium opens it
     tauri::Builder::default()
         .runtime(engine())
         .manage(Shared::default())
