@@ -452,6 +452,7 @@ mod tests {
         assert_eq!(out_dir(), root().join("out"));
     }
 
+    #[cfg(unix)] // AppImages are Linux only, and these paths have no drive letter
     #[test]
     fn an_appimage_keeps_pictures_outside_itself() {
         let (root, data) = (Path::new("/tmp/.mount_x"), Path::new("/home/u/data"));
