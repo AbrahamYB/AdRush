@@ -7,7 +7,9 @@
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
+    fs,
     io::{BufRead, Write},
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
         mpsc, Arc, Mutex,
@@ -205,6 +207,46 @@ fn serve(app: AppHandle) {
     app.exit(0);
 }
 
+fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_folder(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+/// Chromium writes into an extension's folder and crashes if it cannot, as inside an AppImage. Gives back a folder it
+/// can write to: the shipped one, or a copy in the user's data folder that is renewed when the shipped version changes.
+fn writable_copy(shipped: &Path, data: &Path) -> Option<PathBuf> {
+    let probe = shipped.join(".writable");
+    if fs::write(&probe, []).is_ok() {
+        let _ = fs::remove_file(probe);
+        return Some(shipped.to_path_buf());
+    }
+    let copy = data.join("ublock");
+    let manifest = |folder: &Path| fs::read(folder.join("manifest.json")).ok();
+    if manifest(&copy) != manifest(shipped) {
+        let half = data.join("ublock.new"); // a copy cut short is never loaded
+        let _ = fs::remove_dir_all(&half);
+        copy_folder(shipped, &half).ok()?;
+        let _ = fs::remove_dir_all(&copy);
+        fs::rename(half, &copy).ok()?;
+    }
+    Some(copy)
+}
+
+fn data_dir() -> Option<PathBuf> {
+    let set = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    let base = set("LOCALAPPDATA").or_else(|| set("XDG_DATA_HOME")).or_else(|| set("HOME").map(|home| home.join(".local/share")));
+    base.map(|base| base.join("image-grid"))
+}
+
 /// Stays signed in between starts. The only extension allowed is the uBlock Origin Lite in the `ublock` folder beside
 /// this program, or a couple of levels up in a source build (GPL-3.0, its LICENSE.txt stays with it); extensions other
 /// programs registered on this PC stay off.
@@ -215,7 +257,7 @@ fn engine() -> Cef {
         .command_line_arg("js-flags", Some("--optimize-for-size --max-semi-space-size=1"));
     let program = std::env::current_exe().unwrap_or_default();
     let found = program.ancestors().skip(1).take(3).map(|dir| dir.join("ublock")).find(|dir| dir.join("manifest.json").is_file());
-    let Some(ublock) = found else {
+    let Some(ublock) = found.and_then(|shipped| writable_copy(&shipped, &data_dir()?)) else {
         return engine.command_line_arg("disable-extensions", None::<String>);
     };
     let folder = ublock.to_string_lossy().into_owned();

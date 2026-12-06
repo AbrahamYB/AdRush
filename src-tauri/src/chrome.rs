@@ -37,7 +37,7 @@ const QUIET: &str = r#"(() => {
   if (document.getElementById('grid-quiet')) return;
   const style = document.createElement('style');
   style.id = 'grid-quiet';
-  style.textContent = 'body{opacity:0!important}*,*::before,*::after{animation-duration:1ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:1ms!important;transition-delay:0s!important}';
+  style.textContent = 'body{opacity:0!important;transition:none!important}*,*::before,*::after{animation-duration:1ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:1ms!important;transition-delay:0s!important}';
   document.head.append(style);
 })()"#;
 
@@ -178,6 +178,23 @@ pub fn show() -> Result<(), JobError> {
     Ok(())
 }
 
+/// True if the built-in browser holds a ChatGPT sign-in. It only reads the browser's own cookies from a blank page,
+/// so nothing is asked of ChatGPT.
+// shortcut: goes by the name of ChatGPT's session cookie; a sign-in that expired on their side still counts until a job.
+pub fn signed_in() -> Result<bool, JobError> {
+    let mut tab = open_tab("about:blank")?;
+    tab.until("document.readyState === 'complete'", 10, "The browser did not open a page.")?;
+    Ok(has_session(&tab.call("Network.getCookies", json!({ "urls": [HOME] }))?))
+}
+
+fn has_session(reply: &Value) -> bool {
+    reply["cookies"].as_array().into_iter().flatten().any(|cookie| {
+        // a long one is split into parts ending .0, .1
+        cookie["name"].as_str().is_some_and(|name| name.starts_with("__Secure-next-auth.session-token"))
+            && cookie["value"].as_str().is_some_and(|value| !value.is_empty())
+    })
+}
+
 /// Closes the browser once the user is back on Codex, unless an image or a flush is still using it.
 /// True if no browser is left running.
 pub fn close_idle() -> bool {
@@ -279,7 +296,7 @@ fn drop_kept() {
     drop(tabs);
 }
 
-/// Puts an idle browser to sleep: the kept pages stop running and Windows takes the memory back until it is used.
+/// Puts an idle browser to sleep: the kept pages stop running and, on Windows, the memory is taken back until it is used.
 fn rest() {
     // holding the lock keeps a job from starting halfway through
     let busy = BUSY.lock().unwrap_or_else(|e| e.into_inner());
@@ -373,7 +390,7 @@ fn chat_link(address: &str) -> Option<String> {
 }
 
 fn chats_file() -> Option<PathBuf> {
-    let folder = Path::new(&std::env::var_os("LOCALAPPDATA")?).join("image-grid");
+    let folder = crate::data_dir();
     std::fs::create_dir_all(&folder).ok()?;
     Some(folder.join("chats.json"))
 }
@@ -737,10 +754,14 @@ mod tests {
     #[ignore]
     fn built_in_browser_runs_hidden_and_closes() {
         let mut tab = open_tab("about:blank").unwrap();
+        // a new window may still be swapping in its first page; the app waits the same way
+        tab.until("1 + 1 === 2", 10, "no page").unwrap();
+        sleep(Duration::from_millis(500));
         assert_eq!(tab.js("1 + 1").unwrap(), json!(2));
         tab.call("Input.insertText", json!({ "text": "x" })).unwrap();
         assert!(tab.call("No.suchMethod", json!({})).is_err());
         assert!(open_tab("https://example.com/").is_err(), "other sites are refused");
+        signed_in().expect("the cookies can be read");
         trim_while_waiting(&tab.engine);
         assert_eq!(tab.js("2 + 2").unwrap(), json!(4), "a trimmed page keeps working");
         tab.js(QUIET).unwrap();
@@ -760,6 +781,16 @@ mod tests {
         assert!(close_idle(), "an idle browser closes");
         assert!(engine::current().is_none());
         assert!(take_kept(0).is_none(), "its tabs go with it");
+    }
+
+    #[test]
+    fn knows_a_signed_in_browser() {
+        let with = |name: &str, value: &str| has_session(&json!({ "cookies": [{ "name": "other", "value": "x" }, { "name": name, "value": value }] }));
+        assert!(with("__Secure-next-auth.session-token", "a"));
+        assert!(with("__Secure-next-auth.session-token.0", "a"));
+        assert!(!with("__Secure-next-auth.session-token", ""));
+        assert!(!with("__Secure-next-auth.callback-url", "a"));
+        assert!(!has_session(&json!({})));
     }
 
     #[test]

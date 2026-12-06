@@ -34,16 +34,14 @@ pub const CHAT_RULES: &str = "You chat with the user of an image app. Reply with
     or make images.";
 
 /// The helper kept in AdRush's codex folder.
-// shortcut: Windows file name only; add Mac and Linux names when porting.
 fn exe() -> PathBuf {
-    crate::root().join("codex").join("codex.exe")
+    crate::root().join("codex").join(crate::program_name("codex"))
 }
 
 /// The app's own Codex folder (sign-in and made pictures), apart from any Codex the user already uses.
 // shortcut: made pictures also stay in here; clear generated_images if it grows too large.
 fn home() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    base.join("image-grid").join("codex-home")
+    crate::data_dir().join("codex-home")
 }
 
 struct Session {
@@ -73,7 +71,7 @@ impl Session {
             return Err(format!("Codex was not found. Expected it at {}.", exe.display()).into());
         }
         // image requests go through this second program; without it a job would spend limit and still fail
-        let helper = exe.with_file_name("codex-code-mode-host.exe");
+        let helper = exe.with_file_name(crate::program_name("codex-code-mode-host"));
         if !helper.is_file() {
             return Err(format!("Codex's image helper is missing. Expected it at {}.", helper.display()).into());
         }
@@ -492,7 +490,7 @@ mod tests {
         assert_eq!(image_kind(b"<html>"), None);
     }
 
-    // needs codex/codex.exe; uses an empty folder, so it is signed out and sends no prompt
+    // needs the codex program in the codex folder; uses an empty folder, so it is signed out and sends no prompt
     #[test]
     #[ignore]
     fn real_helper_answers_and_quits() {
@@ -566,7 +564,7 @@ mod tests {
         request["input"].as_array().unwrap().iter().filter(|item| item.to_string().contains(words)).count()
     }
 
-    // needs codex/codex.exe; a throwaway folder with a made-up sign-in, and a stand-in server, so nothing reaches OpenAI
+    // needs the codex program in the codex folder; a throwaway folder with a made-up sign-in, and a stand-in server, so nothing reaches OpenAI
     #[test]
     #[ignore]
     fn a_chat_stays_one_conversation_until_flushed_or_a_new_day() {

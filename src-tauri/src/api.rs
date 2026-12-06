@@ -1,5 +1,5 @@
 // Makes images and chat replies with the user's own OpenAI API key, billed by OpenAI apart from the ChatGPT plan.
-// curl (part of Windows) does the network work, so no HTTP library is added. The key reaches it over stdin,
+// The system's curl does the network work, so no HTTP library is added. The key reaches it over stdin,
 // never on the command line, which other programs can see, and is never handed back to the page.
 use crate::{chrome::JobError, codex, key};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -126,7 +126,7 @@ fn send(key: &str, path: &str, extra: &[(&str, String)], limit: Duration, stop: 
     }
     let program = match std::env::var_os("SystemRoot") {
         Some(root) => PathBuf::from(root).join("System32").join("curl.exe"), // not whatever "curl" is first on the PATH
-        None => PathBuf::from("curl"),
+        None => Some(PathBuf::from("/usr/bin/curl")).filter(|p| p.is_file()).unwrap_or_else(|| "curl".into()),
     };
     let mut command = Command::new(program);
     command.args(["--disable", "--config", "-"]); // --disable first: the user's own curl settings stay out
@@ -175,7 +175,11 @@ impl Drop for Body {
 fn post(key: &str, path: &str, body: &Value, limit: Duration, stop: &dyn Fn() -> bool) -> Result<Value, JobError> {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let file = Body(std::env::temp_dir().join(format!("adrush-{}-{nanos}.json", std::process::id())));
-    std::fs::write(&file.0, body.to_string()).map_err(|e| JobError::from(format!("Could not prepare the request: {e}")))?;
+    let mut new = std::fs::OpenOptions::new();
+    new.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut new, 0o600); // the temp folder is shared with other users
+    new.open(&file.0).and_then(|mut f| f.write_all(body.to_string().as_bytes())).map_err(|e| JobError::from(format!("Could not prepare the request: {e}")))?;
     let extra = [("header", "Content-Type: application/json".to_string()), ("data-binary", format!("@{}", file.0.display()))];
     send(key, path, &extra, limit, stop)
 }

@@ -1,5 +1,6 @@
-// Keeps the OpenAI API key in Windows Credential Manager, where Windows encrypts it for this user only.
-// shortcut: Windows only; use the Keychain or Secret Service when porting.
+// Keeps the OpenAI API key in the system's own password store, encrypted for this user only: Windows Credential
+// Manager, or on Linux the Secret Service (GNOME Keyring, KWallet) through libsecret's secret-tool.
+// shortcut: no Mac version; use the Keychain when porting there.
 use crate::chrome::JobError;
 
 pub const NAME: &str = "AdRush OpenAI API key";
@@ -65,11 +66,55 @@ mod vault {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+mod vault {
+    use super::JobError;
+    use std::{
+        io::Write,
+        process::{Command, Output, Stdio},
+    };
+
+    /// Runs secret-tool on the entry of this name. The key only ever goes through its input and output.
+    fn run(action: &[&str], name: &str, input: &str) -> Result<Output, JobError> {
+        let fail = |e: std::io::Error| JobError::from(format!("Could not reach the system keyring (is libsecret's secret-tool installed?): {e}"));
+        let mut command = Command::new("secret-tool");
+        command.args(action).args(["application", "adrush", "entry", name]);
+        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(fail)?;
+        child.stdin.take().expect("piped").write_all(input.as_bytes()).map_err(fail)?;
+        child.wait_with_output().map_err(fail)
+    }
+
+    fn failed(doing: &str, output: &Output) -> JobError {
+        let why = String::from_utf8_lossy(&output.stderr);
+        JobError::from(format!("Could not {doing} the API key in the system keyring: {}", why.trim()))
+    }
+
+    pub fn save(name: &str, key: &str) -> Result<(), JobError> {
+        let output = run(&["store", "--label", name], name, key)?;
+        output.status.success().then_some(()).ok_or_else(|| failed("save", &output))
+    }
+
+    pub fn load(name: &str) -> Result<Option<String>, JobError> {
+        let output = run(&["lookup"], name, "")?;
+        if !output.status.success() {
+            // nothing saved is a silent failure; a real problem says why
+            return if output.stderr.is_empty() { Ok(None) } else { Err(failed("read", &output)) };
+        }
+        let key = String::from_utf8(output.stdout).map_err(|_| JobError::from("The saved API key cannot be read. Remove it in Settings and add it again."))?;
+        Ok(Some(key.trim_end().to_string()))
+    }
+
+    pub fn delete(name: &str) -> Result<(), JobError> {
+        let output = run(&["clear"], name, "")?;
+        (output.status.success() || output.stderr.is_empty()).then_some(()).ok_or_else(|| failed("remove", &output))
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 mod vault {
     use super::JobError;
     pub fn save(_: &str, _: &str) -> Result<(), JobError> {
-        Err("Saving an API key works only on Windows for now.".into())
+        Err("Saving an API key works only on Windows and Linux for now.".into())
     }
     pub fn load(_: &str) -> Result<Option<String>, JobError> {
         Ok(None)
@@ -81,12 +126,13 @@ mod vault {
 
 pub use vault::{delete, load, save};
 
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, target_os = "linux")))]
 mod tests {
     use super::*;
 
-    // uses its own entry, so a real saved key is never touched
+    // uses its own entry, so a real saved key is never touched; needs an unlocked keyring, so only on request
     #[test]
+    #[ignore]
     fn a_key_is_saved_read_and_removed() {
         let name = format!("AdRush test {}", std::process::id());
         assert_eq!(load(&name).unwrap(), None);

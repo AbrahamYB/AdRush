@@ -448,12 +448,29 @@ function closeUnusedBrowser() {
   if (app && engine !== 'browser' && !browserWork) app.core.invoke('close_browser').catch(() => {});
 }
 // one notice row for both engines: its button signs in to Codex, or opens the browser's ChatGPT window
-function signNote(text) {
+function signNote(text, button = 'Sign in') {
+  $('login').textContent = button;
   $('signwhy').textContent = text; $('signin').hidden = !text;
-  $('login').textContent = engine === 'codex' ? 'Sign in' : 'Open ChatGPT';
+}
+// says when the browser has no ChatGPT sign-in. With more than one try, it waits for the user to finish signing in.
+let browserCheck = 0;
+async function checkBrowser(tries = 1) {
+  const mine = ++browserCheck, current = () => mine === browserCheck && engine === 'browser';
+  while (current()) {
+    let inside = false, problem = '';
+    try { inside = await app.core.invoke('browser_status'); }
+    catch (e) { problem = e.error || String(e); }
+    if (!current()) break;
+    tries--;
+    signNote(inside ? '' : problem || (tries > 0 ? 'Finish signing in in the ChatGPT window…' : 'ChatGPT is not signed in.'));
+    if (inside || problem || tries <= 0) return;
+    await new Promise((ok) => setTimeout(ok, 2000));
+  }
+  closeUnusedBrowser(); // the user moved on while this was looking
 }
 async function checkCodex() {
-  if (signingIn) return;
+  if (engine === 'browser') { signNote(''); return checkBrowser(); }
+  if (signingIn) return signNote(engine === 'codex' ? 'Finish signing in in your web browser…' : '');
   signNote('');
   if (engine !== 'codex') return;
   try { if (!(await app.core.invoke('codex_status')) && engine === 'codex') signNote('Codex is not signed in.'); }
@@ -493,7 +510,7 @@ if (app) {
   $('login').onclick = async () => {
     if (engine === 'browser') {
       $('login').disabled = true;
-      try { await app.core.invoke('browser_show'); }
+      try { await app.core.invoke('browser_show'); checkBrowser(150); } // five minutes
       catch (e) { signNote(e.error || String(e)); }
       $('login').disabled = false;
       return;
@@ -879,7 +896,7 @@ function addJob(label, body) {
     catch (e) {
       if (e.limit) pause(e.message);
       ended(stopping ? 'Stopped.' : e.message);
-      if (engine === 'browser' && e.message.includes('Open ChatGPT')) signNote('ChatGPT needs your attention.');
+      if (engine === 'browser' && e.message.includes('Open ChatGPT')) signNote('ChatGPT needs your attention.', 'Open ChatGPT');
     }
     done();
   };
@@ -1162,7 +1179,7 @@ async function sendChat(text) {
     delete reply.job;
     reply.error = true;
     transform(reply, reply.stopping ? 'Stopped.' : e.message);
-    if (engine === 'browser' && e.message.includes('Open ChatGPT')) signNote('ChatGPT needs your attention.');
+    if (engine === 'browser' && e.message.includes('Open ChatGPT')) signNote('ChatGPT needs your attention.', 'Open ChatGPT');
   }
   frameChat();
   if (using === 'browser') { browserWork--; closeUnusedBrowser(); }

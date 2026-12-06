@@ -29,18 +29,39 @@ const MAX_CHAT: usize = 52_000; // the conversation so far plus any chat instruc
 const MAX_INSTRUCTIONS: usize = 4_000;
 
 /// The folder AdRush keeps its parts and pictures in: the nearest one around this program that holds the Codex
-/// helper (beside it in a release, a few levels up in a source build), or else the program's own. Nothing about the
+/// helper (beside it in a release, up to eight levels up in a source build and its tests), or else the program's own. Nothing about the
 /// PC that built it is compiled in.
 fn root() -> PathBuf {
     let program = std::env::current_exe().unwrap_or_default();
-    let found = program.ancestors().skip(1).take(5).find(|dir| dir.join("codex").join("codex.exe").is_file());
+    let found = program.ancestors().skip(1).take(8).find(|dir| dir.join("codex").join(program_name("codex")).is_file());
     found.or_else(|| program.parent()).map(Path::to_path_buf).unwrap_or_default()
 }
 
-// shortcut: pictures stay in that folder (shared with the web version), so it must be writable; use the app data
-// folder if it is ever installed somewhere like Program Files.
+/// A program's file name on this system: "codex.exe" on Windows, "codex" elsewhere.
+fn program_name(name: &str) -> String {
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
+
+/// The user's own folder for AdRush's sign-ins and chat links: under LOCALAPPDATA on Windows, and the XDG data
+/// folder (~/.local/share) elsewhere.
+fn data_dir() -> PathBuf {
+    let set = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    let base = set("LOCALAPPDATA").or_else(|| set("XDG_DATA_HOME")).or_else(|| set("HOME").map(|home| home.join(".local/share")));
+    base.unwrap_or_else(std::env::temp_dir).join("image-grid")
+}
+
+/// Where pictures go: the `out` folder in the app's own folder, or in the user's data folder when the app runs from an
+/// AppImage, which cannot be written to. `image` is the folder an AppImage is mounted on.
+fn pictures(root: &Path, image: Option<&Path>, data: &Path) -> PathBuf {
+    // another AppImage's APPDIR can be inherited, so it only counts if the app really is inside it
+    let sealed = image.is_some_and(|image| image.is_absolute() && root.starts_with(image));
+    if sealed { data } else { root }.join("out")
+}
+
+// shortcut: a folder build keeps pictures beside it (shared with the web version), so that folder must be writable.
 fn out_dir() -> PathBuf {
-    let dir = root().join("out");
+    let image = std::env::var_os("APPDIR").map(PathBuf::from);
+    let dir = pictures(&root(), image.as_deref(), &data_dir());
     let _ = fs::create_dir_all(&dir); // a real problem shows up on the first write
     dir
 }
@@ -294,6 +315,11 @@ async fn browser_show() -> Result<(), JobError> {
 }
 
 #[tauri::command]
+async fn browser_status() -> Result<bool, JobError> {
+    background(chrome::signed_in).await
+}
+
+#[tauri::command]
 async fn flush_slots() -> Result<String, JobError> {
     background(chrome::flush).await
 }
@@ -381,7 +407,7 @@ fn main() {
             forget_unsent(&out_dir());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![history, upload, generate, cancel, discard, read_image, codex_status, codex_login, codex_logout, codex_flush, api_key_status, api_key_save, api_key_remove, api_key_check, flush_slots, close_browser, browser_show, chat])
+        .invoke_handler(tauri::generate_handler![history, upload, generate, cancel, discard, read_image, codex_status, codex_login, codex_logout, codex_flush, api_key_status, api_key_save, api_key_remove, api_key_check, flush_slots, close_browser, browser_show, browser_status, chat])
         .build(tauri::generate_context!())
         .expect("failed to start AdRush")
         .run(|_, event| {
@@ -398,8 +424,17 @@ mod tests {
 
     #[test]
     fn finds_its_folder_from_where_it_runs() {
-        assert!(root().join("codex").join("codex.exe").is_file(), "the source folder, found from the test program");
+        assert!(root().join("codex").join(program_name("codex")).is_file(), "the source folder, found from the test program");
         assert_eq!(out_dir(), root().join("out"));
+    }
+
+    #[test]
+    fn an_appimage_keeps_pictures_outside_itself() {
+        let (root, data) = (Path::new("/tmp/.mount_x"), Path::new("/home/u/data"));
+        assert_eq!(pictures(root, Some(root), data), data.join("out"));
+        for other in [None, Some(Path::new("/tmp/.mount_y")), Some(Path::new(""))] {
+            assert_eq!(pictures(root, other, data), root.join("out"));
+        }
     }
 
     #[test]

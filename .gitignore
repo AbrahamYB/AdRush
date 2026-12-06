@@ -5,6 +5,7 @@
 
 !/.gitignore
 !/README.md
+!/package-linux.sh
 !/server.mjs
 !/chatgpt.mjs
 !/test.mjs
@@ -18,6 +19,7 @@
 !/src-tauri/tauri.conf.json
 !/src-tauri/capabilities/default.json
 !/src-tauri/icons/icon.ico
+!/src-tauri/icons/icon.png
 !/src-tauri/icons/icon.svg
 !/src-tauri/src/*.rs
 
@@ -27,5 +29,6 @@
 !/browser-engine/rust-toolchain.toml
 !/browser-engine/tauri.conf.json
 !/browser-engine/icons/icon.ico
+!/browser-engine/icons/icon.png
 !/browser-engine/ui/index.html
 !/browser-engine/src/main.rs

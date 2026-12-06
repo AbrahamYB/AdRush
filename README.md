@@ -1,6 +1,6 @@
 # AdRush
 
-A Windows desktop app for making promotional images quickly: one prompt bar for chatting and for images, a grid of
+A desktop app for Linux and Windows (Rust and Tauri) for making promotional images quickly: one prompt bar for chatting and for images, a grid of
 results, and editing tools on every picture.
 
 ## Engines
@@ -11,7 +11,22 @@ results, and editing tools on every picture.
 | Browser | the ChatGPT website in a built-in browser | sign in to ChatGPT in its window |
 | API | your own OpenAI API key, billed by OpenAI | add the key in Settings |
 
-## Run a release
+## Linux
+
+Needs `rustup`, `webkit2gtk-4.1`, `cmake`, `ninja`, and `libsecret` with a keyring (KWallet or GNOME Keyring) for an
+API key. Put `codex` and `codex-code-mode-host` from the OpenAI Codex releases in a `codex` folder, optionally unpack
+uBlock Origin Lite into `browser-engine/ublock`, then run:
+
+```bash
+./package-linux.sh
+```
+
+That builds one app folder, `~/Applications/AdRush`, with Codex, Chromium and uBlock inside, and adds AdRush to the app
+menu. `./package-linux.sh --appimage` makes a single `AdRush.AppImage` instead (see the top of the script for what it
+needs). Pictures are saved in the folder's `out`, or in `~/.local/share/image-grid/out` for the AppImage; sign-ins are kept under `~/.local/share`. On Linux a sleeping browser
+engine does not hand its memory back, as it does on Windows.
+
+## Run a Windows release
 
 1. Download the zip from the Releases page and unpack it into a folder you can write to.
 2. Start `AdRush.exe`. Windows needs the WebView2 runtime, which Windows 11 already has.
@@ -22,7 +37,7 @@ in Windows Credential Manager; none of it is part of a release.
 The Browser engine runs without Chromium's sandbox. It only opens ChatGPT and sign-in pages, and is meant for personal
 use, not for handing to other people.
 
-## Build from source
+## Build from source on Windows
 
 - App: `cargo build --release` in `src-tauri`.
 - Browser engine: `cargo build --release` in `browser-engine` (Rust 1.100, Ninja, and `CEF_PATH` set to a CEF

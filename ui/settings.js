@@ -111,7 +111,7 @@ if (app) {
   // ---------- API ----------
 
   const showKey = (ending, note = '') => morph(() => {
-    $('key-state').textContent = note || (ending ? `Saved, ends in ${ending}.` : 'Not saved. Kept in Windows once you do.');
+    $('key-state').textContent = note || (ending ? `Saved, ends in ${ending}.` : 'Not saved. Kept in your system keyring once you do.');
     $('key-form').hidden = !!ending;
     $('key-test').hidden = $('key-remove').hidden = !ending;
     delete $('key-remove').dataset.armed; $('key-remove').textContent = 'Remove';
@@ -184,5 +184,6 @@ if (app) {
   panel.onclose = () => {
     $('key').value = ''; // a typed key does not linger in the page
     if (openedBrowser) { openedBrowser = false; closeUnusedBrowser(); }
+    if (engine === 'browser') checkBrowser(); // the sign-in may have changed meanwhile
   };
 }

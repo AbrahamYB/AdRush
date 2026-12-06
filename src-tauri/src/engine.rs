@@ -35,11 +35,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-// shortcut: Windows file name only; add Mac and Linux names when porting.
 fn exe() -> PathBuf {
     let folder = crate::root().join("browser-engine");
-    let shipped = folder.join("image-grid-browser.exe"); // a release; a source build leaves it under target
-    if shipped.is_file() { shipped } else { folder.join("target/release/image-grid-browser.exe") }
+    let name = crate::program_name("image-grid-browser");
+    let shipped = folder.join(&name); // a release; a source build leaves it under target
+    if shipped.is_file() { shipped } else { folder.join("target/release").join(name) }
 }
 
 /// One line the browser wrote: a reply (number and outcome), or None for anything else.
