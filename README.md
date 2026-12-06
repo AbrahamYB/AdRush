@@ -52,6 +52,20 @@ use, not for handing to other people.
 
 Tests: `cargo test --release` in `src-tauri`, and `node test.mjs` for the older web version (`server.mjs`).
 
+## Where your data lives
+
+| What | Windows | Linux |
+|---|---|---|
+| Pictures | `out` beside the program | `out` beside the program (AppImage: `~/.local/share/adrush/out`) |
+| Codex sign-in and chat links | `%LOCALAPPDATA%\adrush` | `~/.local/share/adrush` |
+| Browser engine sign-in | `%LOCALAPPDATA%\local.adrush-browser` | `~/.cache/local.adrush-browser` |
+| Settings and instructions | `%LOCALAPPDATA%\local.adrush` | `~/.local/share/local.adrush` |
+| API key | Windows Credential Manager | the system keyring |
+
+Before the app was renamed these folders were called `image-grid`, `local.imagegrid` and `local.cef-test`. On first
+start AdRush moves them to the new names, so sign-ins, chats and settings carry over. Nothing is moved if the new folder
+already holds something, and nothing here is part of a release.
+
 ## Included in releases
 
 OpenAI Codex (Apache-2.0), the Chromium Embedded Framework (BSD) and uBlock Origin Lite (GPL-3.0) belong to their
