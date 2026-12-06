@@ -45,7 +45,7 @@ for (const text of ['make 2 more', 'idea 1', '2 beach scenes', '']) assert.deepE
 // only "IMAGE:" lines order pictures; everything else is shown as chat, and one reply cannot order more than 8
 const orders = part('orders');
 assert.deepEqual(orders('IMAGE: A bottle on a beach\n**IMAGE:** A garden'), { prompts: ['A bottle on a beach', 'A garden'], rest: '' });
-assert.deepEqual(orders('Claro.\nIMAGE: Tacos'), { prompts: ['Tacos'], rest: 'Claro.' });
+assert.deepEqual(orders('Sure.\nIMAGE: Beach'), { prompts: ['Beach'], rest: 'Sure.' });
 for (const text of ['Hi! What now?', 'Image: a format', 'Idea 1: Beach — IMAGE: no', 'IMAGE:  ']) assert.deepEqual(orders(text).prompts, [], text);
 assert.equal(orders('IMAGE: x\n'.repeat(20)).prompts.length, 8);
 
