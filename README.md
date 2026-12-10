@@ -31,6 +31,19 @@ engine does not hand its memory back, as it does on Windows.
 The workflow in `.github/workflows/builds.yml` builds the Windows release folder and the Linux AppImage on GitHub.
 Run it from the Actions tab; each result is kept for 7 days as a download there.
 
+## Run a Linux release
+
+1. Download the AppImage from the Releases page.
+2. Make it runnable and start it:
+
+```bash
+chmod +x AdRush-*.AppImage
+./AdRush-*.AppImage
+```
+
+It uses your system's `webkit2gtk-4.1`; the Browser engine also needs GTK 4, and saving an API key needs `libsecret`
+with a keyring. Pictures are saved in `~/.local/share/adrush/out`.
+
 ## Run a Windows release
 
 1. Download the zip from the Releases page and unpack it into a folder you can write to.
