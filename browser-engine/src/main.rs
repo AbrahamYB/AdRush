@@ -242,7 +242,8 @@ fn writable_copy(shipped: &Path, data: &Path) -> Option<PathBuf> {
 
 fn data_dir() -> Option<PathBuf> {
     let set = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
-    let base = set("LOCALAPPDATA").or_else(|| set("XDG_DATA_HOME")).or_else(|| set("HOME").map(|home| home.join(".local/share")));
+    let share = if cfg!(target_os = "macos") { "Library/Application Support" } else { ".local/share" };
+    let base = set("LOCALAPPDATA").or_else(|| set("XDG_DATA_HOME")).or_else(|| set("HOME").map(|home| home.join(share)));
     base.map(|base| base.join("adrush"))
 }
 

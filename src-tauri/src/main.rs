@@ -42,10 +42,12 @@ fn program_name(name: &str) -> String {
     format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }
 
-/// Where this user's app data lives: LOCALAPPDATA on Windows, and the XDG data folder (~/.local/share) elsewhere.
+/// Where this user's app data lives: LOCALAPPDATA on Windows, Application Support on a Mac, and the XDG data folder
+/// (~/.local/share) elsewhere.
 fn data_base() -> PathBuf {
     let set = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
-    let base = set("LOCALAPPDATA").or_else(|| set("XDG_DATA_HOME")).or_else(|| set("HOME").map(|home| home.join(".local/share")));
+    let share = if cfg!(target_os = "macos") { "Library/Application Support" } else { ".local/share" };
+    let base = set("LOCALAPPDATA").or_else(|| set("XDG_DATA_HOME")).or_else(|| set("HOME").map(|home| home.join(share)));
     base.unwrap_or_else(std::env::temp_dir)
 }
 
