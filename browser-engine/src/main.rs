@@ -224,7 +224,8 @@ fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
 /// can write to: the shipped one, or a copy in the user's data folder that is renewed when the shipped version changes.
 fn writable_copy(shipped: &Path, data: &Path) -> Option<PathBuf> {
     let probe = shipped.join(".writable");
-    if fs::write(&probe, []).is_ok() {
+    // on a Mac, writing inside the app would break its signature
+    if !cfg!(target_os = "macos") && fs::write(&probe, []).is_ok() {
         let _ = fs::remove_file(probe);
         return Some(shipped.to_path_buf());
     }
@@ -278,7 +279,9 @@ fn engine() -> Cef {
         .persist_session_cookies(true)
         .command_line_arg("js-flags", Some("--optimize-for-size --max-semi-space-size=1"));
     let program = std::env::current_exe().unwrap_or_default();
-    let found = program.ancestors().skip(1).take(3).map(|dir| dir.join("ublock")).find(|dir| dir.join("manifest.json").is_file());
+    // beside the program; a Mac app keeps it in Contents/Resources
+    let folders = program.ancestors().skip(1).take(3).flat_map(|dir| [dir.join("ublock"), dir.join("Resources/ublock")]);
+    let found = { folders }.find(|dir| dir.join("manifest.json").is_file());
     let Some(ublock) = found.and_then(|shipped| writable_copy(&shipped, &data_dir()?)) else {
         return engine.command_line_arg("disable-extensions", None::<String>);
     };
