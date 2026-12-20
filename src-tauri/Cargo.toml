@@ -14,6 +14,10 @@ serde_json = "1"
 base64 = "0.22"
 regex = "1"
 
+# keeps the API key in the Mac Keychain
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
+
 # already part of the build through Tauri; keeps the API key in Windows Credential Manager
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials"] }

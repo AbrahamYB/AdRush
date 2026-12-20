@@ -1,6 +1,5 @@
 // Keeps the OpenAI API key in the system's own password store, encrypted for this user only: Windows Credential
-// Manager, or on Linux the Secret Service (GNOME Keyring, KWallet) through libsecret's secret-tool.
-// shortcut: no Mac version; use the Keychain when porting there.
+// Manager, on a Mac the Keychain, or on Linux the Secret Service (GNOME Keyring, KWallet) through libsecret's secret-tool.
 use crate::chrome::JobError;
 
 pub const NAME: &str = "AdRush OpenAI API key";
@@ -110,11 +109,42 @@ mod vault {
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
+mod vault {
+    use super::JobError;
+    use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
+
+    const NOT_FOUND: i32 = -25300; // errSecItemNotFound
+
+    fn failed(doing: &str, why: security_framework::base::Error) -> JobError {
+        JobError::from(format!("Could not {doing} the API key in the Keychain: {why}"))
+    }
+
+    pub fn save(name: &str, key: &str) -> Result<(), JobError> {
+        set_generic_password(name, "OpenAI", key.as_bytes()).map_err(|e| failed("save", e))
+    }
+
+    pub fn load(name: &str) -> Result<Option<String>, JobError> {
+        match get_generic_password(name, "OpenAI") {
+            Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| "The saved API key cannot be read. Remove it in Settings and add it again.".into()),
+            Err(e) if e.code() == NOT_FOUND => Ok(None),
+            Err(e) => Err(failed("read", e)),
+        }
+    }
+
+    pub fn delete(name: &str) -> Result<(), JobError> {
+        match delete_generic_password(name, "OpenAI") {
+            Err(e) if e.code() != NOT_FOUND => Err(failed("remove", e)),
+            _ => Ok(()),
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod vault {
     use super::JobError;
     pub fn save(_: &str, _: &str) -> Result<(), JobError> {
-        Err("Saving an API key works only on Windows and Linux for now.".into())
+        Err("Saving an API key works only on Windows, Mac and Linux.".into())
     }
     pub fn load(_: &str) -> Result<Option<String>, JobError> {
         Ok(None)
@@ -126,7 +156,7 @@ mod vault {
 
 pub use vault::{delete, load, save};
 
-#[cfg(all(test, any(windows, target_os = "linux")))]
+#[cfg(all(test, any(windows, target_os = "linux", target_os = "macos")))]
 mod tests {
     use super::*;
 
