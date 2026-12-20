@@ -38,7 +38,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 fn exe() -> PathBuf {
     let folder = crate::root().join("browser-engine");
     let name = crate::program_name("adrush-browser");
-    let shipped = folder.join(&name); // a release; a source build leaves it under target
+    // a release; a source build leaves it under target. On a Mac Chromium only runs from inside its own app.
+    let shipped = if cfg!(target_os = "macos") { folder.join("AdRush Browser.app/Contents/MacOS/AdRush Browser") } else { folder.join(&name) };
     if shipped.is_file() { shipped } else { folder.join("target/release").join(name) }
 }
 

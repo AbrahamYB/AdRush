@@ -29,11 +29,18 @@ const MAX_CHAT: usize = 52_000; // the conversation so far plus any chat instruc
 const MAX_INSTRUCTIONS: usize = 4_000;
 
 /// The folder AdRush keeps its parts and pictures in: the nearest one around this program that holds the Codex
-/// helper (beside it in a release, up to eight levels up in a source build and its tests), or else the program's own. Nothing about the
-/// PC that built it is compiled in.
+/// helper (beside it in a release, up to eight levels up in a source build and its tests), or else the program's own. A Mac app
+/// keeps its parts in Contents/Resources. Nothing about the PC that built it is compiled in.
 fn root() -> PathBuf {
     let program = std::env::current_exe().unwrap_or_default();
-    let found = program.ancestors().skip(1).take(8).find(|dir| dir.join("codex").join(program_name("codex")).is_file());
+    let holds_codex = |dir: &Path| dir.join("codex").join(program_name("codex")).is_file();
+    if cfg!(target_os = "macos") {
+        let resources = program.parent().and_then(Path::parent).map(|contents| contents.join("Resources"));
+        if let Some(resources) = resources.filter(|dir| holds_codex(dir)) {
+            return resources;
+        }
+    }
+    let found = program.ancestors().skip(1).take(8).find(|dir| holds_codex(dir));
     found.or_else(|| program.parent()).map(Path::to_path_buf).unwrap_or_default()
 }
 
@@ -76,10 +83,10 @@ fn adopt_old_names(base: &Path) {
 }
 
 /// Where pictures go: the `out` folder in the app's own folder, or in the user's data folder when the app runs from an
-/// AppImage, which cannot be written to. `image` is the folder an AppImage is mounted on.
+/// AppImage or a Mac app, which are not written to. `image` is the folder an AppImage is mounted on.
 fn pictures(root: &Path, image: Option<&Path>, data: &Path) -> PathBuf {
     // another AppImage's APPDIR can be inherited, so it only counts if the app really is inside it
-    let sealed = image.is_some_and(|image| image.is_absolute() && root.starts_with(image));
+    let sealed = image.is_some_and(|image| image.is_absolute() && root.starts_with(image)) || root.ends_with("Contents/Resources");
     if sealed { data } else { root }.join("out")
 }
 
@@ -462,6 +469,12 @@ mod tests {
         for other in [None, Some(Path::new("/tmp/.mount_y")), Some(Path::new(""))] {
             assert_eq!(pictures(root, other, data), root.join("out"));
         }
+    }
+
+    #[test]
+    fn a_mac_app_keeps_pictures_outside_itself() {
+        let (root, data) = (Path::new("/Applications/AdRush.app/Contents/Resources"), Path::new("/Users/u/data"));
+        assert_eq!(pictures(root, None, data), data.join("out"));
     }
 
     #[test]
