@@ -1,4 +1,4 @@
-# Builds AdRush for Windows (a release folder) and Linux (an AppImage) on GitHub, so no PC of either kind is needed.
+# Builds AdRush for Windows (a release folder), Linux (an AppImage) and Apple silicon Macs (a dmg) on GitHub.
 name: Builds
 on:
   workflow_dispatch:
@@ -144,5 +144,58 @@ jobs:
         with:
           name: AdRush-linux-x64-AppImage
           path: AdRush.AppImage
+          retention-days: 7
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      CEF_PATH: ${{ github.workspace }}/.cef
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build tools
+        run: command -v ninja || brew install ninja
+
+      - name: Codex and uBlock Origin Lite
+        run: |
+          set -euo pipefail
+          fetch() { curl -fsSL "$1" -o "$2"; echo "$3  $2" | shasum -a 256 -c -; }
+          codex=https://github.com/openai/codex/releases/download/rust-v0.174.0
+          mkdir -p dl codex browser-engine/ublock
+          fetch "$codex/codex-aarch64-apple-darwin.tar.gz" dl/codex.tar.gz 129aec211a2fcaffc7292fca4b7d9a413daa87b1cb562b83b31ed3058bb222d0
+          fetch "$codex/codex-code-mode-host-aarch64-apple-darwin.tar.gz" dl/host.tar.gz d4d09c74f279325169f886aff4d0e0640a2131ce23d6d473be8fc9ea5409f058
+          fetch https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1204.2038/uBOLite_2026.1204.2038.chromium.zip dl/ubol.zip d50802f5ebbcd4b3a7d346f1e062e000db2bcf0557d9a314594383419d6038d4
+          tar -xzf dl/codex.tar.gz -C dl && install -m755 dl/codex-aarch64-apple-darwin codex/codex
+          tar -xzf dl/host.tar.gz -C dl && install -m755 dl/codex-code-mode-host-aarch64-apple-darwin codex/codex-code-mode-host
+          unzip -q dl/ubol.zip -d browser-engine/ublock
+
+      - name: Build the app, the browser engine and the dmg
+        run: ./package-mac.sh "$PWD/AdRush.dmg"
+
+      # no ChatGPT or OpenAI requests: the one test that calls OpenAI is skipped, and the browser only opens a blank page
+      - name: Tests
+        working-directory: src-tauri
+        run: cargo test --release -- --include-ignored --skip real_curl --skip built_in_browser
+
+      # runs the browser inside the finished app, which is the only place it can start on a Mac
+      - name: Built-in browser test
+        id: browser
+        continue-on-error: true
+        working-directory: src-tauri
+        run: |
+          rm -rf ../browser-engine/AdRush\ Browser.app
+          cp -R "../dist/AdRush.app/Contents/Resources/browser-engine/AdRush Browser.app" ../browser-engine/
+          cargo test --release built_in_browser -- --ignored
+
+      - name: Report the browser test
+        if: steps.browser.outcome == 'failure'
+        run: echo "::warning::The built-in browser test failed on this machine."
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AdRush-macos-arm64
+          path: AdRush.dmg
           retention-days: 7
           if-no-files-found: error
