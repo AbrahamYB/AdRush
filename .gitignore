@@ -7,6 +7,7 @@
 !/README.md
 !/.github/workflows/builds.yml
 !/package-linux.sh
+!/package-mac.sh
 !/server.mjs
 !/chatgpt.mjs
 !/test.mjs
