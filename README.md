@@ -1,6 +1,6 @@
 # AdRush
 
-A desktop app for Linux and Windows (Rust and Tauri) for making promotional images quickly: one prompt bar for chatting and for images, a grid of
+A desktop app for Linux, Windows and Apple silicon Macs (Rust and Tauri) for making promotional images quickly: one prompt bar for chatting and for images, a grid of
 results, and editing tools on every picture.
 
 ## Engines
@@ -28,7 +28,7 @@ engine does not hand its memory back, as it does on Windows.
 
 ## Builds without a PC of your own
 
-The workflow in `.github/workflows/builds.yml` builds the Windows release folder and the Linux AppImage on GitHub.
+The workflow in `.github/workflows/builds.yml` builds the Windows release folder, the Linux AppImage and the Mac dmg on GitHub.
 Run it from the Actions tab; each result is kept for 7 days as a download there.
 
 ## Run a Linux release
@@ -43,6 +43,20 @@ chmod +x AdRush-*.AppImage
 
 It uses your system's `webkit2gtk-4.1`; the Browser engine also needs GTK 4, and saving an API key needs `libsecret`
 with a keyring. Pictures are saved in `~/.local/share/adrush/out`.
+
+## Run on a Mac (Apple silicon)
+
+1. Open the dmg and drag AdRush into Applications.
+2. The app is not signed by Apple, so macOS blocks it at first. Allow it once in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/AdRush.app
+```
+
+3. Start AdRush. Pictures are saved in `~/Library/Application Support/adrush/out`.
+
+To build it on a Mac, put the Apple silicon `codex` and `codex-code-mode-host` in a `codex` folder, then run
+`./package-mac.sh` (needs Rust, `cmake` and `ninja`).
 
 ## Run a Windows release
 
@@ -67,13 +81,13 @@ Tests: `cargo test --release` in `src-tauri`, and `node test.mjs` for the older 
 
 ## Where your data lives
 
-| What | Windows | Linux |
-|---|---|---|
-| Pictures | `out` beside the program | `out` beside the program (AppImage: `~/.local/share/adrush/out`) |
-| Codex sign-in and chat links | `%LOCALAPPDATA%\adrush` | `~/.local/share/adrush` |
-| Browser engine sign-in | `%LOCALAPPDATA%\local.adrush-browser` | `~/.cache/local.adrush-browser` |
-| Settings and instructions | `%LOCALAPPDATA%\local.adrush` | `~/.local/share/local.adrush` |
-| API key | Windows Credential Manager | the system keyring |
+| What | Windows | Linux | Mac (under `~/Library`) |
+|---|---|---|---|
+| Pictures | `out` beside the program | `out` beside the program (AppImage: `~/.local/share/adrush/out`) | `Application Support/adrush/out` |
+| Codex sign-in and chat links | `%LOCALAPPDATA%\adrush` | `~/.local/share/adrush` | `Application Support/adrush` |
+| Browser engine sign-in | `%LOCALAPPDATA%\local.adrush-browser` | `~/.cache/local.adrush-browser` | `Caches/local.adrush-browser` |
+| Settings and instructions | `%LOCALAPPDATA%\local.adrush` | `~/.local/share/local.adrush` | `WebKit/local.adrush` |
+| API key | Windows Credential Manager | the system keyring | the Keychain |
 
 Before the app was renamed these folders were called `image-grid`, `local.imagegrid` and `local.cef-test`. On first
 start AdRush moves them to the new names, so sign-ins, chats and settings carry over. Nothing is moved if the new folder
